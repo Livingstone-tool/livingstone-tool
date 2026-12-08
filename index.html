@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.09 -->
+<!-- Livingstone v5.10 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.09</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.10</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -1375,10 +1375,11 @@ window.onerror=function(m,s,l,c,e){
       <!-- Type selector -->
       <div class="form-group">
         <label>Cost Type</label>
-        <div style="display:flex;gap:8px;">
-          <button id="ctype-labour" class="btn btn-primary" style="flex:1;" onclick="setCostType('Labour')">👷 Labour</button>
-          <button id="ctype-material" class="btn btn-secondary" style="flex:1;" onclick="setCostType('Material')">🧱 Material</button>
-          <button id="ctype-other" class="btn btn-secondary" style="flex:1;" onclick="setCostType('Other')">📦 Other</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="ctype-labour" class="btn btn-primary" style="flex:1;min-width:44%;" onclick="setCostType('Labour')">👷 Labour</button>
+          <button id="ctype-material" class="btn btn-secondary" style="flex:1;min-width:44%;" onclick="setCostType('Material')">🧱 Material</button>
+          <button id="ctype-other" class="btn btn-secondary" style="flex:1;min-width:44%;" onclick="setCostType('Other')">📦 Other</button>
+          <button id="ctype-general" class="btn btn-secondary" style="flex:1;min-width:44%;" onclick="setCostType('General')" title="Business costs not tied to a job — fuel, tools, consumables">🏢 General (no job)</button>
         </div>
         <input type="hidden" id="cost-type" value="Labour">
       </div>
@@ -1417,6 +1418,13 @@ window.onerror=function(m,s,l,c,e){
           <label>Total Amount £</label>
           <input type="number" id="cost-amount-material" min="0" step="0.01" placeholder="0.00" style="width:100%;font-size:16px;font-weight:600;">
         </div>
+        <div id="cost-general-fields" style="display:none;">
+          <div class="form-group">
+            <label>Category</label>
+            <select id="cost-gcat" style="width:100%;"></select>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:-4px 0 12px;cursor:pointer;"><input type="checkbox" id="cost-vatincl" checked style="width:auto;margin:0;"> Amount includes VAT <span style="color:var(--text-muted);font-size:11px;">(untick for insurance, or if there was no VAT)</span></label>
+        </div>
       </div>
 
       <!-- Shared fields -->
@@ -1432,7 +1440,7 @@ window.onerror=function(m,s,l,c,e){
       </div>
 
       <!-- Job Allocations -->
-      <div class="form-group">
+      <div class="form-group" id="cost-alloc-group">
         <label style="display:flex;justify-content:space-between;align-items:center;">
           <span>Job Allocations</span>
           <button class="btn btn-sm btn-secondary" onclick="addCostAllocation()">+ Add Job</button>
@@ -1636,6 +1644,8 @@ window.onerror=function(m,s,l,c,e){
           <option value="Labour">Labour</option>
           <option value="Material">Material</option>
           <option value="Other">Other</option>
+          <option value="General">General (no job)</option>
+          <option value="Overhead">Fixed costs</option>
         </select>
         <select id="ct-filter-supplier" onchange="renderCostLog()" style="font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid var(--border);width:auto;">
           <option value="">All Suppliers</option>
@@ -2555,13 +2565,18 @@ async function loadFromSupabase() {
           days: parseFloat(c.days) || 0,
           dayRate: parseFloat(c.day_rate) || 0,
           supplier: c.supplier || '',
-          allocations: typeof c.allocations === 'string' ? JSON.parse(c.allocations || '[]') : (c.allocations || [])
+          allocations: typeof c.allocations === 'string' ? JSON.parse(c.allocations || '[]') : (c.allocations || []),
+          category: c.category || '',
+          ohKey: c.oh_key || '',
+          vatIncl: c.vat_incl !== false,
+          taraNotified: c.tara_notified || ''
         }));
       } else {
         db.costs = localCosts;
       }
     } catch(e) { db.costs = []; }
     db.rooms = SEED.rooms || [];
+    setTimeout(() => { ohLoad().then(ohAutoPost).catch(() => {}); }, 0);   // v5.10: add fixed costs that have fallen due
 
     saveData(); // backup to localStorage
 
@@ -12906,7 +12921,7 @@ function renderCostTracker() {
   const filt = document.getElementById('ct-filter-job');
   if (filt) {
     const current = filt.value;
-    filt.innerHTML = '<option value="">All Jobs</option>' +
+    filt.innerHTML = '<option value="">All Jobs</option><option value="__general"' + (current === '__general' ? ' selected' : '') + '>No job (general & fixed)</option>' +
       db.jobs.map(j => `<option value="${j.ref}" ${j.ref===current?'selected':''}>${j.ref} — ${j.name}</option>`).join('');
   }
   // Populate supplier filter
@@ -12962,7 +12977,8 @@ function renderCostLog() {
   let costs = db.costs || [];
 
   // Filter
-  if (jobF) costs = costs.filter(c => c.allocations && c.allocations.some(a => a.jobRef === jobF));
+  if (jobF === '__general') costs = costs.filter(c => c.type === 'General' || c.type === 'Overhead');
+  else if (jobF) costs = costs.filter(c => c.allocations && c.allocations.some(a => a.jobRef === jobF));
   if (typeF) costs = costs.filter(c => c.type === typeF);
   if (supF) costs = costs.filter(c => (c.supplier||'') === supF || (c.description||'') === supF);
   if (searchQ) costs = costs.filter(c =>
@@ -12990,18 +13006,20 @@ function renderCostLog() {
       `<span class="chip" style="font-size:11px;">${a.jobRef} ${a.mode==='%' ? a.pct+'%' : '£'+(a.amount||0).toFixed(0)}</span>`
     ).join(' ');
 
-    const typeColor = cost.type==='Labour' ? 'badge-confirmed' : cost.type==='Material' ? 'badge-quoted' : 'badge-enquiry';
+    const typeColor = cost.type==='Labour' ? 'badge-confirmed' : cost.type==='Material' ? 'badge-quoted' : (cost.type==='General' || cost.type==='Overhead') ? 'badge-preparing' : 'badge-enquiry';
+    const typeLabel = cost.type === 'Overhead' ? 'Fixed' + (cost.ohKey ? ' (auto)' : '') : cost.type;
+    const genLabel = (cost.type === 'General' || cost.type === 'Overhead') ? '<span class="chip" style="font-size:11px;">' + (cost.category || 'General') + '</span>' + (cost.type === 'General' && cost.amount > TARA_LIMIT ? ' <span title="Over £' + TARA_LIMIT + '" style="font-size:11px;color:' + (cost.taraNotified ? 'var(--success)' : 'var(--warning)') + ';">' + (cost.taraNotified ? '✓ Tara told' : '⚠ tell Tara') + '</span>' : '') : '';
     const amt = (cost.amount||0) * vatMult;
 
     return `<tr>
       <td style="white-space:nowrap;font-size:13px;">${cost.date||'—'}</td>
-      <td><span class="badge ${typeColor}">${cost.type}</span></td>
+      <td><span class="badge ${typeColor}">${typeLabel}</span></td>
       <td>
         <div style="font-weight:600;font-size:13px;">${cost.description||''}</div>
         ${cost.notes ? '<div style="font-size:11px;color:var(--text-muted);">' + cost.notes + '</div>' : ''}
       </td>
       <td style="font-size:12px;color:var(--text-muted);">${cost.supplier||'—'}</td>
-      <td style="font-size:12px;">${allocStr || '—'}</td>
+      <td style="font-size:12px;">${allocStr || genLabel || '—'}</td>
       <td style="text-align:right;font-weight:700;font-size:14px;">£${amt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</td>
       <td>
         <div style="display:flex;gap:4px;">
@@ -13053,10 +13071,15 @@ function openCostModal(editIdx) {
     } else {
       document.getElementById('cost-supplier').value = cost.supplier || '';
       document.getElementById('cost-amount-material').value = cost.amount || '';
+      if (cost.type === 'General' || cost.type === 'Overhead') {
+        document.getElementById('cost-gcat').value = cost.category || '';
+        document.getElementById('cost-vatincl').checked = cost.vatIncl !== false;
+      }
     }
     window._costAllocations = JSON.parse(JSON.stringify(cost.allocations || []));
   } else {
     setCostType('Labour', true);
+    document.getElementById('cost-vatincl').checked = true;
     // Default: add one allocation row
     window._costAllocations = [{ jobRef: db.jobs[0]?.ref || '', mode: 'GBP', amount: 0, pct: 100 }];
   }
@@ -13066,13 +13089,19 @@ function openCostModal(editIdx) {
 }
 
 function setCostType(type, silent) {
+  const general = type === 'General' || type === 'Overhead';
   document.getElementById('cost-type').value = type;
   document.getElementById('cost-labour-fields').style.display = type === 'Labour' ? '' : 'none';
   document.getElementById('cost-material-fields').style.display = type !== 'Labour' ? '' : 'none';
-  ['labour','material','other'].forEach(t => {
+  const gf = document.getElementById('cost-general-fields'); if (gf) gf.style.display = general ? '' : 'none';
+  const ag = document.getElementById('cost-alloc-group'); if (ag) ag.style.display = general ? 'none' : '';
+  const gc = document.getElementById('cost-gcat');
+  if (gc && general) { const cats = type === 'Overhead' ? OH_CATS : GEN_CATS; const cur = gc.value; gc.innerHTML = cats.map(c => '<option>' + c + '</option>').join(''); if (cats.includes(cur)) gc.value = cur; }
+  const sup = document.getElementById('cost-supplier');
+  if (sup) sup.placeholder = general ? 'e.g. Shell fuel, Screwfix drill, Toolstation' : 'e.g. Screwfix, Travis Perkins...';
+  ['labour','material','other','general'].forEach(t => {
     const btn = document.getElementById('ctype-' + t);
-    if (btn) btn.className = 'btn ' + (t === type.toLowerCase() ? 'btn-primary' : 'btn-secondary') + ' btn-sm';
-    if (btn) btn.style.flex = '1';
+    if (btn) btn.className = 'btn ' + (t === (type === 'Overhead' ? 'general' : type.toLowerCase()) ? 'btn-primary' : 'btn-secondary') + ' btn-sm';
   });
 }
 
@@ -13192,7 +13221,9 @@ async function saveCostEntry() {
   }
 
   if (!amount) { alert('Please enter an amount.'); return; }
-  if (!window._costAllocations.length) { alert('Please add at least one job allocation.'); return; }
+  const isGeneral = type === 'General' || type === 'Overhead';
+  if (isGeneral && !supplier) { alert('Say what it was (e.g. "Shell — fuel").'); return; }
+  if (!isGeneral && !window._costAllocations.length) { alert('Please add at least one job allocation — or choose "General (no job)".'); return; }
 
   // Resolve allocation amounts from % if needed
   const resolvedAllocs = window._costAllocations.map(a => ({
@@ -13204,13 +13235,17 @@ async function saveCostEntry() {
 
   const entry = {
     date, type, description, notes, amount,
-    allocations: resolvedAllocs,
+    allocations: isGeneral ? [] : resolvedAllocs,
     ...(type === 'Labour' ? { sub, days, dayRate } : { supplier })
   };
+  if (isGeneral) { entry.category = document.getElementById('cost-gcat').value; entry.vatIncl = document.getElementById('cost-vatincl').checked; }
 
   const isEdit = editIdx >= 0;
   if (isEdit) {
-    entry.id = db.costs[editIdx].id;
+    const prev = db.costs[editIdx];
+    entry.id = prev.id;
+    if (prev.ohKey) entry.ohKey = prev.ohKey;            // keep the link to the fixed-cost schedule
+    if (prev.taraNotified) entry.taraNotified = prev.taraNotified;
     db.costs[editIdx] = entry;
   } else {
     if (!db.costs) db.costs = [];
@@ -13220,6 +13255,7 @@ async function saveCostEntry() {
   saveData();
   closeModal('cost-modal');
   renderCostTracker();
+  if (type === 'General' && amount > TARA_LIMIT && !entry.taraNotified) setTimeout(() => taraPopup(entry), 150);
 
   // Sync to Supabase
   try {
@@ -13230,8 +13266,8 @@ async function saveCostEntry() {
   }
 }
 
-async function syncCostToSupabase(entry, isEdit) {
-  const payload = {
+function costPayload(entry) {
+  return {
     date: entry.date || null,
     type: entry.type || 'Labour',
     description: entry.description || '',
@@ -13241,14 +13277,27 @@ async function syncCostToSupabase(entry, isEdit) {
     days: entry.days || null,
     day_rate: entry.dayRate || null,
     supplier: entry.supplier || '',
-    allocations: JSON.stringify(entry.allocations || [])
+    allocations: JSON.stringify(entry.allocations || []),
+    category: entry.category || null,
+    oh_key: entry.ohKey || null,
+    vat_incl: entry.vatIncl !== false,
+    tara_notified: entry.taraNotified || null
   };
+}
+async function syncCostToSupabase(entry, isEdit) {
+  let payload = costPayload(entry);
+  // v5.10 columns not created yet → save the core fields rather than nothing
+  const core = () => { const { category, oh_key, vat_incl, tara_notified, ...rest } = payload; payload = rest; };
+  if (_ohAuto.ok === false) core();
 
   try {
     if (isEdit && entry.id) {
-      await supa.patch('cost_entries', entry.id, payload);
+      try { await supa.patch('cost_entries', entry.id, payload); }
+      catch(e) { if (payload.category === undefined) throw e; core(); await supa.patch('cost_entries', entry.id, payload); }
     } else {
-      const res = await supa.post('cost_entries', payload);
+      let res;
+      try { res = await supa.post('cost_entries', payload); }
+      catch(e) { if (payload.category === undefined || entry.ohKey) throw e; core(); res = await supa.post('cost_entries', payload); }
       if (res && res[0]) {
         // Update the local entry with the Supabase id
         const local = db.costs.find(c => c === entry || (c.date === entry.date && c.description === entry.description && c.amount === entry.amount));
@@ -14998,7 +15047,13 @@ function finJob(ref) {
   };
 }
 
-function finCostNet(type, gross) { return type === 'Labour' ? gross : gross - gross / 6; }
+// Net (ex VAT) cost. Labour: no VAT. Fixed costs (auto from the schedule) are entered ex VAT already.
+// General costs: VAT included unless ticked off (e.g. insurance). Materials/Other: VAT included.
+function finCostNet(type, gross, c) {
+  if (type === 'Labour' || type === 'Overhead') return gross;
+  if (type === 'General' && c && c.vatIncl === false) return gross;
+  return gross - gross / 6;
+}
 function finJobCosts(ref) {
   const t = { gross: 0, net: 0, labour: 0, materials: 0, other: 0, vatReclaim: 0, entries: 0 };
   (db.costs || []).forEach(c => (c.allocations || []).forEach(a => {
@@ -15093,7 +15148,8 @@ function finPnl(fromISO, toISO) {
     const m = (c.date || '').slice(0, 7);
     if (!m) { r.undatedCosts++; return; }
     if (!(m in r.labour)) return;
-    const n = finCostNet(c.type, parseFloat(c.amount) || 0);
+    if (c.type === 'Overhead' || c.type === 'General') return;   // these are overheads, not job costs — see finOverheads
+    const n = finCostNet(c.type, parseFloat(c.amount) || 0, c);
     if (c.type === 'Labour') r.labour[m] += n; else if (c.type === 'Material') r.materials[m] += n; else r.other[m] += n;
   });
   return r;
@@ -15279,7 +15335,9 @@ function fmRender() {
   });
   // Card payment is NOT an outflow here: the outlook starts from net cash (bank minus the whole card balance),
   // so paying the card moves money from bank to card and leaves net cash unchanged (fixed v5.04 — was double-counted).
-  weeks.forEach(w => { const first = new Date(w.start.getFullYear(), w.start.getMonth() + (w.start.getDate() === 1 ? 0 : 1), 1); if (first < mtgAddDays(w.start, 7) && first >= w.start) { const ym = fmISO(first).slice(0, 7); const t = finOverheads([ym]).total[ym] || 0; if (t) { w.out += t; w.outItems.push({ t: 'Overheads ' + fmMonthName(ym).split(' ')[0], a: t }); } } });
+  // Fixed costs on their pay days (v5.10). Ones due earlier this week are already paid, so start from today.
+  { const tday = new Date(today); tday.setHours(0, 0, 0, 0); const endW = mtgAddDays(weeks[11].start, 6);
+    (_oh.rows || []).forEach(r => { if (!(parseFloat(r.amount) > 0)) return; ohDueDates(r, tday, endW).forEach(dd => { const i = wk(dd); if (i != null) { weeks[i].out += parseFloat(r.amount); weeks[i].outItems.push({ t: r.name + (parseInt(r.pay_day) ? '' : ' (no pay day set — assumed 1st)'), a: parseFloat(r.amount) }); } }); }); }
   (d.out || []).forEach(o => { const i = wk(mtgParse(o.date)); if (i != null && o.amount) { weeks[i].out += +o.amount; weeks[i].outItems.push({ t: o.label || 'Payment', a: +o.amount }); } });
   let bal = d.bank == null ? null : net, low = null;
   h += sec(2, 'Cash outlook — next 12 weeks', 'Starts from net cash (card already deducted). In: unpaid invoices by due date, plus live jobs\' unbilled balance 14 days after their end date. Out: overheads and payments listed below.');
@@ -15329,14 +15387,15 @@ function fmRender() {
   const yStart = fyStartYear + '-04-01';
   const p = finPnl(yStart.slice(0, 7) < prevM ? yStart : prevM + '-01', ymNow + '-01');
   const oh = finOverheads(p.months);
-  const col = ms => { const s = o => ms.reduce((t, m) => t + (o[m] || 0), 0); const rev = s(p.revenue), cos = s(p.labour) + s(p.materials) + s(p.other), ohT = s(oh.total); return { rev, lab: s(p.labour), mat: s(p.materials), oth: s(p.other), cos, gp: rev - cos, gm: rev ? (rev - cos) / rev * 100 : null, oh: ohT, net: rev - cos - ohT }; };
+  const col = ms => { const s = o => ms.reduce((t, m) => t + (o[m] || 0), 0); const rev = s(p.revenue), cos = s(p.labour) + s(p.materials) + s(p.other), ohT = s(oh.total); return { rev, lab: s(p.labour), mat: s(p.materials), oth: s(p.other), cos, gp: rev - cos, gm: rev ? (rev - cos) / rev * 100 : null, oh: ohT, fx: s(oh.fixed), gn: s(oh.general), est: ms.some(m => oh.est[m]), net: rev - cos - ohT }; };
   const ytdMs = p.months.filter(m => m >= yStart.slice(0, 7) && m <= lastM);
   const C = [col([lastM]), col([prevM]), col(ytdMs)];
   const line = (label, k, bold, neg) => '<tr' + (bold ? ' style="font-weight:700;border-top:1px solid var(--border);"' : '') + '><td>' + label + '</td>' + C.map(c => R(k === 'gm' ? (c.gm == null ? '—' : Math.round(c.gm) + '%') : (neg && c[k] ? '−' : '') + gbp(c[k]))).join('') + '</tr>';
   h += sec(5, 'Profit & loss', 'Ex VAT · from invoices, the cost tracker and the overheads list');
   h += tbl(['', 'right:' + fmMonthName(lastM), 'right:' + fmMonthName(prevM), 'right:Year to date (Apr–' + fmMonthName(lastM).split(' ')[0].slice(0, 3) + ')']);
-  h += line('Sales invoiced', 'rev', true) + line('Labour', 'lab', false, true) + line('Materials', 'mat', false, true) + line('Other direct costs', 'oth', false, true) + line('Gross profit', 'gp', true) + line('Gross margin', 'gm') + line('Overheads', 'oh', false, true) + line('Net profit (before tax & directors\' pay not in overheads)', 'net', true);
+  h += line('Sales invoiced', 'rev', true) + line('Labour', 'lab', false, true) + line('Materials', 'mat', false, true) + line('Other direct costs', 'oth', false, true) + line('Gross profit', 'gp', true) + line('Gross margin', 'gm') + line('Fixed overheads', 'fx', false, true) + line('Other general costs (fuel, tools…)', 'gn', false, true) + line('Net profit (before tax & directors\' pay not in overheads)', 'net', true);
   h += '</tbody></table></div>';
+  if (C.some(c => c.est)) h += '<div style="margin-top:6px;font-size:12px;color:var(--text-muted);">Some fixed overheads are estimates from the fixed-costs list, for months before they were added to the cost tracker automatically.</div>';
   if (!(_oh.rows || []).length) h += '<div style="margin-top:6px;font-size:12px;color:var(--warning);">No overheads entered yet, so net profit is overstated — add them in Finance &amp; P&amp;L once Jeanette sends the list.</div>';
   if (p.undatedCosts) h += '<div style="margin-top:4px;font-size:12px;color:var(--warning);">' + p.undatedCosts + ' cost' + (p.undatedCosts === 1 ? ' has' : 's have') + ' no date, so ' + (p.undatedCosts === 1 ? 'it isn\'t' : 'they aren\'t') + ' in any month.</div>';
   h += '<div style="margin-top:12px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><strong>From Xero (if you have it):</strong> month <input type="month" value="' + esc(d.xero.month || lastM) + '" onchange="fmSet(\'xero.month\',this.value)" style="width:150px;padding:3px 4px;"> sales £ ' + numIn('xero.sales', d.xero.sales, 100) + ' gross profit £ ' + numIn('xero.gp', d.xero.gp, 100) + ' net profit £ ' + numIn('xero.net', d.xero.net, 100) + '</div>';
@@ -15362,10 +15421,18 @@ function fmRender() {
 
   // 7. Overheads
   const ohRows = (_oh.rows || []).filter(r => r.kind !== 'One-off' && (!r.end_month || r.end_month.slice(0, 7) >= ymNow) && (!r.start_month || r.start_month.slice(0, 7) <= ymNow));
-  const ohTot = ohRows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
-  h += sec(7, 'Overheads', ohRows.length ? gbp(ohTot) + ' a month · ' + gbp(ohTot * 12) + ' a year' : 'Not entered yet');
-  if (!ohRows.length) h += '<div style="font-size:13px;color:var(--text-muted);">None in the tool yet. Once Jeanette sends the list of regular payments, add them in <a href="#" onclick="showPage(\'finance\');return false;">Finance &amp; P&amp;L → Overheads</a>.</div>';
-  else { h += tbl(['Item', 'Category', 'right:Monthly']); ohRows.sort((a, b) => (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0)).forEach(r => { h += '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.category || '') + '</td>' + R(gbp(parseFloat(r.amount) || 0)) + '</tr>'; }); h += '</tbody></table></div>'; }
+  const ohMonthly = r => (parseFloat(r.amount) || 0) / (OH_FREQ[r.kind || 'Monthly'] || 1);
+  const ohTot = ohRows.reduce((s, r) => s + ohMonthly(r), 0);
+  h += sec(7, 'Overheads', ohRows.length ? gbp(ohTot) + ' a month in fixed costs · ' + gbp(ohTot * 12) + ' a year' : 'Not entered yet');
+  if (!ohRows.length) h += '<div style="font-size:13px;color:var(--text-muted);">None in the tool yet. Once Jeanette sends the list of regular payments, add them in <a href="#" onclick="showPage(\'finance\');return false;">Finance &amp; P&amp;L → Fixed costs</a>, with the day each is paid.</div>';
+  else {
+    h += tbl(['Fixed cost', 'Category', 'How often', 'Pay day', 'right:Amount', 'right:Per month']);
+    ohRows.sort((a, b) => ohMonthly(b) - ohMonthly(a)).forEach(r => { h += '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.category || '') + '</td><td>' + esc(r.kind || 'Monthly') + '</td><td>' + (parseInt(r.pay_day) ? parseInt(r.pay_day) : '<span style="color:var(--warning);">not set</span>') + '</td>' + R(gbp(parseFloat(r.amount) || 0)) + R(gbp(ohMonthly(r))) + '</tr>'; });
+    h += '</tbody></table></div>';
+  }
+  { const lm = (db.costs || []).filter(c => c.type === 'General' && (c.date || '').slice(0, 7) === lastM);
+    if (lm.length) { const byC = {}; lm.forEach(c => { const k = c.category || 'Other general'; byC[k] = (byC[k] || 0) + finCostNet('General', parseFloat(c.amount) || 0, c); });
+      h += '<div style="margin-top:10px;font-size:13px;"><strong>General costs in ' + fmMonthName(lastM) + ' (ex VAT):</strong> ' + Object.entries(byC).sort((a, b) => b[1] - a[1]).map(([k, v]) => esc(k) + ' ' + gbp(v)).join(' · ') + '</div>'; } }
   h += end('overheads');
 
   // 8. Pipeline
@@ -15382,12 +15449,19 @@ function fmRender() {
     const qe = d.vat.qEnd.slice(0, 7), qs = fmLast(fmLast(qe));
     const inQ = m => m >= qs && m <= qe;
     const outVat = (db.invoices || []).filter(i => FIN_BILLED.includes(i.status) && inQ((i.date || '').slice(0, 7))).reduce((s, i) => s + ((i.total || 0) - finInvNet(i)), 0);
-    const inVat = (db.costs || []).filter(c => inQ((c.date || '').slice(0, 7))).reduce((s, c) => { const g = parseFloat(c.amount) || 0; return s + (g - finCostNet(c.type, g)); }, 0);
+    const inVat = (db.costs || []).filter(c => inQ((c.date || '').slice(0, 7))).reduce((s, c) => { const g = parseFloat(c.amount) || 0; return s + (g - finCostNet(c.type, g, c)); }, 0);
     vatEst = '<div style="margin-top:10px;font-size:13px;">Estimate from the tool for ' + fmMonthName(qs).split(' ')[0] + '–' + fmMonthName(qe) + ': VAT on sales ' + gbp(outVat) + ' − VAT on costs ' + gbp(inVat) + ' = <strong>' + gbp(outVat - inVat) + '</strong> to pay. <span style="color:var(--text-muted);">Rough — Tara\'s return is the real figure.</span></div>';
   }
   h += sec(9, 'Tax & compliance', '');
   h += '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px;">VAT quarter ends <input type="date" value="' + esc(d.vat.qEnd || '') + '" onchange="fmSet(\'vat.qEnd\',this.value);fmRender()" style="width:150px;padding:3px 4px;"> · amount due £ ' + numIn('vat.amount', d.vat.amount, 100) + ' · pay by <input type="date" value="' + esc(d.vat.due || '') + '" onchange="fmSet(\'vat.due\',this.value)" style="width:150px;padding:3px 4px;"> · corporation tax set aside £ ' + numIn('ctAside', d.ctAside, 100) + '</div>' + vatEst;
   h += '<div style="margin-top:6px;font-size:12px;color:var(--text-muted);">Tip: add the VAT payment to "Payments going out" above so it shows in the cash outlook.</div>';
+  { const fyFrom = ((today.getMonth() + 1) >= 4 ? today.getFullYear() : today.getFullYear() - 1) + '-04-01';
+    const big = taraBigPurchases(fyFrom);
+    if (big.length) {
+      h += '<div style="margin-top:14px;font-weight:600;font-size:13px;">General purchases over £' + TARA_LIMIT.toLocaleString('en-GB') + ' this financial year</div>' + tbl(['Date', 'What', 'right:Amount', 'Tara']);
+      big.forEach(c => { const i = db.costs.indexOf(c); h += '<tr><td>' + esc(c.date || '') + '</td><td>' + esc(c.supplier || c.description || '') + '</td>' + R(gbp(c.amount)) + '<td>' + (c.taraNotified ? '<span style="color:var(--success);">✓ told ' + esc(c.taraNotified) + '</span>' : '<a href="' + taraMailto(c) + '" onclick="taraMark(' + i + ')">📧 Email Tara</a>') + '</td></tr>'; });
+      h += '</tbody></table></div>';
+    } }
   h += end('tax');
 
   // 10. Director items
@@ -15578,7 +15652,8 @@ function renderFinancePage() {
   const oh = finOverheads(p.months);
   const ohTot = sumRow(oh.total), net = gp - ohTot;
   const netRow = Object.fromEntries(p.months.map(m => [m, gpRow[m] - oh.total[m]]));
-  OH_CATS.filter(c => oh.byCat[c]).forEach(c => { h += line(c, oh.byCat[c], sumRow(oh.byCat[c]), { indent: true }); });
+  OH_CATS.concat(GEN_CATS.filter(c => !OH_CATS.includes(c))).concat(Object.keys(oh.byCat).filter(c => !OH_CATS.includes(c) && !GEN_CATS.includes(c))).filter(c => oh.byCat[c]).forEach(c => { h += line(c, oh.byCat[c], sumRow(oh.byCat[c]), { indent: true }); });
+  if (p.months.some(m => oh.est[m])) h += '<tr><td colspan="' + (p.months.length + 2) + '" style="color:var(--text-muted);font-size:11px;padding-left:24px;">Fixed costs for ' + p.months.filter(m => oh.est[m]).map(m => new Date(m + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'short' })).join(', ') + ' are estimates from the fixed-costs list (before they were logged automatically).</td></tr>';
   if (!_oh.rows.length) h += '<tr><td colspan="' + (p.months.length + 2) + '" style="color:var(--text-muted);font-style:italic;padding-left:24px;">No overheads entered yet — add them below</td></tr>';
   h += line('Overheads', oh.total, ohTot, {});
   h += line('Net profit', netRow, net, { bold: true, top: true, col: true });
@@ -15693,43 +15768,181 @@ async function ohLoad() {
   catch(e) { _oh.missing = true; }
   _oh.loaded = true;
 }
-// Amount of each overhead falling in each month: monthly items run from start to end (inclusive), one-offs hit their month
+// ============================================================
+// GENERAL COSTS & FIXED-COST SCHEDULE (v5.10)
+// • Cost tracker gets a "General" type: business costs not tied to a job (fuel, tools, consumables…).
+// • Fixed costs (Jeanette, insurance, van finance…) live in the Overheads list with a pay day and
+//   frequency; on/after each pay day the app adds them to the cost tracker automatically
+//   (type "Overhead", one entry per due date, keyed so two devices never add it twice).
+// • P&L overheads = what was actually logged. Months before a fixed cost was set up use the
+//   Overheads-list figure as an estimate.
+// • General purchases over £1,500 trigger a pop-up with a pre-filled email to Tara.
+// ============================================================
+const GEN_CATS = ['Fuel', 'Tools & equipment', 'Consumables', 'Other general'];
+const OH_FREQ = { Monthly: 1, Quarterly: 3, Annual: 12, 'One-off': 0 };
+const TARA_EMAIL = 'tara@matthewsco.co.uk';
+const TARA_LIMIT = 1500;
+let _ohAuto = { ok: null, running: false };
+
+function ohYM(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function ohISO(d) { return ohYM(d) + '-' + String(d.getDate()).padStart(2, '0'); }
+function ohAutoFrom(r) { return (r.auto_from || (r.created_at || '').slice(0, 7) || ohYM(new Date())).slice(0, 7); }
+// Every date this fixed cost falls due between two dates (inclusive). No pay day → the 1st.
+function ohDueDates(r, from, to) {
+  const out = [], step = OH_FREQ[r.kind || 'Monthly'];
+  const startYM = (r.start_month || r.auto_from || ohYM(from)).slice(0, 7), endYM = (r.end_month || '').slice(0, 7);
+  const day = Math.min(Math.max(parseInt(r.pay_day) || 1, 1), 31);
+  let y = +startYM.slice(0, 4), m = +startYM.slice(5, 7) - 1, n = 0;
+  while (n++ < 600) {
+    const last = new Date(y, m + 1, 0).getDate();
+    const d = new Date(y, m, Math.min(day, last));
+    if (d > to) break;
+    if (endYM && ohYM(d) > endYM) break;
+    if (d >= from) out.push(d);
+    if (!step) break;
+    m += step; while (m > 11) { m -= 12; y++; }
+  }
+  return out;
+}
+
+// Add any fixed costs whose pay day has passed and aren't in the cost tracker yet
+async function ohAutoPost() {
+  if (_ohAuto.running || !(_oh.rows || []).length) return 0;
+  _ohAuto.running = true;
+  let added = 0;
+  try {
+    if (_ohAuto.ok === null) {
+      try { await supa.get('cost_entries', 'select=oh_key&limit=1'); _ohAuto.ok = true; } catch(e) { _ohAuto.ok = false; }
+    }
+    if (!_ohAuto.ok) return 0;   // SQL not run yet — don't create entries we can't de-duplicate
+    const today = new Date(); today.setHours(23, 59, 59, 0);
+    for (const r of _oh.rows) {
+      if (!parseInt(r.pay_day) || !(parseFloat(r.amount) > 0)) continue;
+      const from = new Date(ohAutoFrom(r) + '-01T00:00:00');
+      const due = ohDueDates(r, from, today).slice(-24);
+      for (const d of due) {
+        const key = 'oh:' + r.id + ':' + ohYM(d);
+        if ((db.costs || []).some(c => c.ohKey === key)) continue;
+        const entry = { date: ohISO(d), type: 'Overhead', description: r.name, supplier: r.name, category: r.category || 'Other',
+          notes: 'Added automatically from fixed costs', amount: parseFloat(r.amount) || 0, allocations: [], ohKey: key, vatIncl: false };
+        db.costs.push(entry);
+        try {
+          const res = await supa.post('cost_entries', costPayload(entry));
+          if (res && res[0]) entry.id = res[0].id;
+          added++;
+        } catch(e) {
+          db.costs.splice(db.costs.indexOf(entry), 1);   // already added on the other device (unique key) — use theirs
+          try {
+            const rows = await supa.get('cost_entries', 'oh_key=eq.' + encodeURIComponent(key));
+            (rows || []).forEach(c => { if (!(db.costs || []).some(x => x.id === c.id)) db.costs.push({ id: c.id, date: c.date || '', type: c.type || 'Overhead', description: c.description || '', notes: c.notes || '',
+              amount: parseFloat(c.amount) || 0, supplier: c.supplier || '', allocations: [], category: c.category || '', ohKey: c.oh_key || key, vatIncl: c.vat_incl !== false, taraNotified: c.tara_notified || '' }); added++; });
+          } catch(x) {}
+        }
+      }
+    }
+    if (added) {
+      saveData();
+      const pg = document.querySelector('.page.active');
+      if (pg && pg.id === 'page-costs') renderCostTracker();
+    }
+  } finally { _ohAuto.running = false; }
+  return added;
+}
+
+// Overheads actually incurred per month (fixed = auto/logged "Overhead" entries, general = "General" entries),
+// with the Overheads-list plan filling months before each fixed cost started being logged.
 function finOverheads(months) {
-  const byCat = {}, total = Object.fromEntries(months.map(m => [m, 0]));
+  const z = () => Object.fromEntries(months.map(m => [m, 0]));
+  const byCat = {}, total = z(), fixed = z(), general = z(), est = {};
+  const add = (cat, m, v, bucket) => { (byCat[cat] = byCat[cat] || z())[m] += v; total[m] += v; bucket[m] += v; };
+  (db.costs || []).forEach(c => {
+    if (c.type !== 'Overhead' && c.type !== 'General') return;
+    const m = (c.date || '').slice(0, 7); if (!(m in total)) return;
+    const n = finCostNet(c.type, parseFloat(c.amount) || 0, c);
+    add(c.type === 'General' ? (c.category || 'Other general') : (c.category || 'Other'), m, n, c.type === 'General' ? general : fixed);
+  });
   (_oh.rows || []).forEach(r => {
-    const amt = parseFloat(r.amount) || 0;
+    const amt = parseFloat(r.amount) || 0; if (!amt) return;
+    const auto = parseInt(r.pay_day) ? ohAutoFrom(r) : null;   // from this month on, actual entries are used
     const start = (r.start_month || '').slice(0, 7), end = (r.end_month || '').slice(0, 7);
+    const step = OH_FREQ[r.kind || 'Monthly'];
     months.forEach(m => {
-      const hit = r.kind === 'One-off' ? m === start : (!start || m >= start) && (!end || m <= end);
-      if (!hit) return;
-      const cat = r.category || 'Other';
-      (byCat[cat] = byCat[cat] || Object.fromEntries(months.map(x => [x, 0])))[m] += amt;
-      total[m] += amt;
+      if (auto && m >= auto) return;
+      if (step === 0) { if (m !== start) return; }
+      else if ((start && m < start) || (end && m > end)) return;
+      const perMonth = step === 0 ? amt : amt / step;   // quarterly/annual spread evenly for the estimate
+      add(r.category || 'Other', m, perMonth, fixed); est[m] = true;
     });
   });
-  return { byCat, total };
+  return { byCat, total, fixed, general, est };
 }
+
+// ---- Tara pop-up for big general purchases ----
+function taraMailto(c) {
+  const subj = 'Livingstone purchase over £' + TARA_LIMIT.toLocaleString('en-GB') + ' — ' + (c.supplier || c.description || 'purchase');
+  const body = 'Hi Tara,\n\nJust letting you know about a business purchase over £' + TARA_LIMIT.toLocaleString('en-GB') + ', in case it should be treated as an asset rather than a cost:\n\n'
+    + 'Date: ' + (c.date || '') + '\nWhat: ' + (c.supplier || c.description || '') + '\nCategory: ' + (c.category || '') + '\nAmount: £' + (Number(c.amount) || 0).toLocaleString('en-GB', { minimumFractionDigits: 2 }) + (c.vatIncl === false ? ' (no VAT)' : ' (inc VAT)')
+    + (c.notes ? '\nNotes: ' + c.notes : '') + '\n\nThanks,\n';
+  return 'mailto:' + TARA_EMAIL + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+}
+function taraPopup(c) {
+  let m = document.getElementById('tara-modal');
+  if (!m) { m = document.createElement('div'); m.id = 'tara-modal'; m.className = 'modal-overlay'; m.onclick = e => { if (e.target === m) closeModal('tara-modal'); }; document.body.appendChild(m); }
+  m.innerHTML = '<div class="modal" style="max-width:460px;"><div class="modal-header"><div class="modal-title">💷 Big purchase — tell Tara</div><button class="modal-close" onclick="closeModal(\'tara-modal\')">×</button></div>'
+    + '<div class="modal-body"><p style="margin:0 0 10px;">You\'ve logged <strong>' + finGBP(c.amount) + '</strong> for <strong>' + mtgEsc(c.supplier || c.description || 'a purchase') + '</strong>.</p>'
+    + '<p style="margin:0 0 14px;font-size:13px;color:var(--text-muted);">Purchases over £' + TARA_LIMIT.toLocaleString('en-GB') + ' (tools, equipment, vehicles) are often treated as assets and spread over several years rather than counted as a cost straight away. Tara will know how to handle it.</p>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;"><a class="btn btn-primary" href="' + taraMailto(c) + '" onclick="taraMark(' + (db.costs || []).indexOf(c) + ')" style="text-decoration:none;flex:1;text-align:center;">📧 Email Tara</a>'
+    + '<button class="btn btn-secondary" onclick="taraMark(' + (db.costs || []).indexOf(c) + ');closeModal(\'tara-modal\')" style="flex:1;">Already told her</button>'
+    + '<button class="btn btn-secondary" onclick="closeModal(\'tara-modal\')" style="flex:1;">Later</button></div></div></div>';
+  m.style.display = 'flex';
+}
+function taraMark(idx) {
+  const c = (db.costs || [])[idx]; if (!c) return;
+  c.taraNotified = new Date().toISOString().slice(0, 10);
+  saveData();
+  if (c.id) supa.patch('cost_entries', c.id, { tara_notified: c.taraNotified }).catch(() => {});
+  setTimeout(() => closeModal('tara-modal'), 300);
+  const pg = document.querySelector('.page.active');
+  if (pg && pg.id === 'page-finmeeting' && typeof fmRender === 'function') fmRender();
+}
+function taraBigPurchases(fromISO) {
+  return (db.costs || []).filter(c => c.type === 'General' && (Number(c.amount) || 0) > TARA_LIMIT && (!fromISO || (c.date || '') >= fromISO))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+}
+
 async function ohAdd() {
   const g = id => document.getElementById(id);
   const name = (g('oh-name').value || '').trim(), amount = parseFloat(g('oh-amount').value);
   if (!name || isNaN(amount)) { alert('Enter a name and an amount.'); return; }
+  const pd = parseInt(g('oh-payday').value);
   const row = { name, category: g('oh-cat').value, kind: g('oh-kind').value, amount, start_month: g('oh-start').value || null, end_month: null, notes: '' };
+  if (pd >= 1 && pd <= 31) { row.pay_day = pd; row.auto_from = new Date().toISOString().slice(0, 7); }
   try {
-    const res = await supa.post('overheads', row);
+    let res;
+    try { res = await supa.post('overheads', row); }
+    catch(e) { if (!row.pay_day) throw e; delete row.pay_day; delete row.auto_from; res = await supa.post('overheads', row); alert('Saved, but the pay day couldn\'t be stored — run the v5.10 SQL so fixed costs are added to the cost tracker automatically.'); }
     _oh.rows.push(res && res[0] ? res[0] : row);
     renderFinancePage();
+    ohAutoPost().then(n => { if (n) alert(n + ' payment' + (n === 1 ? '' : 's') + ' of "' + name + '" already due this month ' + (n === 1 ? 'has' : 'have') + ' been added to the cost tracker.'); });
   } catch(e) { alert(_oh.missing ? 'Run the v4.75 SQL in Supabase first to set up overheads.' : 'Couldn\'t save that — check your connection.'); }
 }
 async function ohUpdate(id, field, val) {
   const r = _oh.rows.find(x => x.id === id);
   if (!r) return;
-  r[field] = field === 'amount' ? (parseFloat(val) || 0) : (val || null);
+  const patch = {};
+  if (field === 'pay_day') {
+    const pd = parseInt(val);
+    r.pay_day = pd >= 1 && pd <= 31 ? pd : null; patch.pay_day = r.pay_day;
+    if (r.pay_day && !r.auto_from) { r.auto_from = new Date().toISOString().slice(0, 7); patch.auto_from = r.auto_from; }   // start auto-adding from this month
+  } else { r[field] = field === 'amount' ? (parseFloat(val) || 0) : (val || null); patch[field] = r[field]; }
   renderFinancePage();
-  try { await supa.patch('overheads', id, { [field]: r[field] }); } catch(e) { alert('Couldn\'t save that — check your connection.'); }
+  try { await supa.patch('overheads', id, patch); }
+  catch(e) { alert(field === 'pay_day' ? 'Couldn\'t save the pay day — run the v5.10 SQL in Supabase.' : 'Couldn\'t save that — check your connection.'); return; }
+  if (['pay_day', 'kind', 'start_month'].includes(field)) ohAutoPost().then(n => { if (n) { alert(n + ' payment' + (n === 1 ? '' : 's') + ' of "' + r.name + '" already due ' + (n === 1 ? 'has' : 'have') + ' been added to the cost tracker.'); renderFinancePage(); } });
 }
 async function ohDelete(id) {
   const r = _oh.rows.find(x => x.id === id);
-  if (!r || !confirm('Remove "' + r.name + '"? It comes out of every month of the P&L.')) return;
+  if (!r || !confirm('Remove "' + r.name + '" from the fixed costs?\n\nIt stops being added to the cost tracker. Payments already added stay in the cost tracker (delete them there if they\'re wrong).')) return;
   _oh.rows = _oh.rows.filter(x => x.id !== id);
   renderFinancePage();
   try { await supa.delete('overheads', id); } catch(e) { alert('Couldn\'t remove it — check your connection.'); }
@@ -15737,19 +15950,21 @@ async function ohDelete(id) {
 function ohCard() {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const thisMonth = new Date().toISOString().slice(0, 7);
-  const monthly = _oh.rows.filter(r => r.kind !== 'One-off' && (!r.end_month || r.end_month.slice(0,7) >= thisMonth)).reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+  const monthly = _oh.rows.filter(r => r.kind !== 'One-off' && (!r.end_month || r.end_month.slice(0,7) >= thisMonth)).reduce((s, r) => s + (parseFloat(r.amount) || 0) / (OH_FREQ[r.kind || 'Monthly'] || 1), 0);
   const inp = 'padding:4px 8px;font-size:12px;';
-  let h = '<div class="card" style="margin-bottom:20px;"><div class="card-header"><div><div class="card-title">Overheads</div><div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Running costs not tied to a job. Enter amounts ex VAT (or as paid if there\'s no VAT). Monthly items repeat from their start month until you set an end month.</div></div>'
+  let h = '<div class="card" style="margin-bottom:20px;"><div class="card-header"><div><div class="card-title">Fixed costs</div><div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Regular costs not tied to a job (Jeanette, insurance, van finance…). Enter amounts ex VAT, or as paid if there\'s no VAT. Give each a <strong>pay day</strong> and it\'s added to the cost tracker automatically when it falls due. Set an end month when something stops. One-off general costs like fuel go in the cost tracker as "General".</div></div>'
     + '<div style="text-align:right;"><div style="font-size:11px;color:var(--text-muted);">Current monthly run-rate</div><div style="font-size:20px;font-weight:700;">' + finGBP(monthly) + '</div></div></div>';
   if (_oh.missing) h += '<div style="padding:12px 20px;font-size:13px;color:var(--warning);">Run the v4.75 SQL in Supabase to set up overheads.</div>';
-  h += '<div class="table-wrap"><table><thead><tr><th>Item</th><th>Category</th><th>Type</th><th style="text-align:right;">Amount</th><th>From</th><th>Until</th><th></th></tr></thead><tbody>';
-  if (!_oh.rows.length) h += '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:16px;">No overheads yet. Start with the big ones: vans, insurance, fuel, your pay.</td></tr>';
+  else if (_ohAuto.ok === false) h += '<div style="padding:12px 20px;font-size:13px;color:var(--warning);">Run the v5.10 SQL in Supabase to turn on automatic adding of fixed costs.</div>';
+  h += '<div class="table-wrap"><table><thead><tr><th>Item</th><th>Category</th><th>How often</th><th style="text-align:right;">Amount</th><th>Pay day</th><th>From</th><th>Until</th><th></th></tr></thead><tbody>';
+  if (!_oh.rows.length) h += '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:16px;">No overheads yet. Start with the big ones: vans, insurance, fuel, your pay.</td></tr>';
   _oh.rows.slice().sort((a, b) => OH_CATS.indexOf(a.category) - OH_CATS.indexOf(b.category) || (a.name || '').localeCompare(b.name || '')).forEach(r => {
     const id = esc(r.id), oneOff = r.kind === 'One-off';
     h += '<tr><td><input value="' + esc(r.name) + '" onchange="ohUpdate(\'' + id + '\',\'name\',this.value)" style="' + inp + 'width:100%;min-width:140px;"></td>'
       + '<td><select onchange="ohUpdate(\'' + id + '\',\'category\',this.value)" style="' + inp + 'width:auto;">' + OH_CATS.map(c => '<option' + (c === r.category ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></td>'
-      + '<td><select onchange="ohUpdate(\'' + id + '\',\'kind\',this.value)" style="' + inp + 'width:auto;">' + ['Monthly','One-off'].map(k => '<option' + (k === (r.kind || 'Monthly') ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></td>'
+      + '<td><select onchange="ohUpdate(\'' + id + '\',\'kind\',this.value)" style="' + inp + 'width:auto;">' + Object.keys(OH_FREQ).map(k => '<option' + (k === (r.kind || 'Monthly') ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></td>'
       + '<td style="text-align:right;"><input type="number" step="1" value="' + (parseFloat(r.amount) || 0) + '" onchange="ohUpdate(\'' + id + '\',\'amount\',this.value)" style="' + inp + 'width:100px;text-align:right;"></td>'
+      + '<td><input type="number" min="1" max="31" step="1" value="' + (parseInt(r.pay_day) || '') + '" placeholder="—" title="Day of the month it\'s paid. Leave blank to keep it as an estimate only." onchange="ohUpdate(\'' + id + '\',\'pay_day\',this.value)" style="' + inp + 'width:60px;' + (parseInt(r.pay_day) ? '' : 'border-color:var(--warning);') + '"></td>'
       + '<td><input type="month" value="' + esc((r.start_month || '').slice(0, 7)) + '" onchange="ohUpdate(\'' + id + '\',\'start_month\',this.value)" style="' + inp + 'width:auto;"></td>'
       + '<td>' + (oneOff ? '<span style="color:var(--text-muted);font-size:12px;">—</span>' : '<input type="month" value="' + esc((r.end_month || '').slice(0, 7)) + '" onchange="ohUpdate(\'' + id + '\',\'end_month\',this.value)" style="' + inp + 'width:auto;" title="Leave blank if it\'s ongoing">') + '</td>'
       + '<td><button onclick="ohDelete(\'' + id + '\')" title="Remove" style="border:none;background:none;cursor:pointer;color:var(--danger);opacity:.5;">✕</button></td></tr>';
@@ -15758,8 +15973,9 @@ function ohCard() {
   h += '<div style="padding:12px 20px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--border);">'
     + '<input id="oh-name" placeholder="e.g. Van finance, Public liability insurance" style="flex:2;min-width:200px;" onkeydown="if(event.key===\'Enter\')ohAdd()">'
     + '<select id="oh-cat" style="width:auto;">' + OH_CATS.map(c => '<option>' + c + '</option>').join('') + '</select>'
-    + '<select id="oh-kind" style="width:auto;"><option>Monthly</option><option>One-off</option></select>'
+    + '<select id="oh-kind" style="width:auto;">' + Object.keys(OH_FREQ).map(k => '<option>' + k + '</option>').join('') + '</select>'
     + '<input id="oh-amount" type="number" step="1" placeholder="£" style="width:100px;">'
+    + '<input id="oh-payday" type="number" min="1" max="31" placeholder="Pay day" title="Day of the month it\'s paid (1–31)" style="width:90px;">'
     + '<input id="oh-start" type="month" value="' + thisMonth + '" style="width:auto;" title="Start month (or the month of a one-off)">'
     + '<button class="btn btn-primary" onclick="ohAdd()">Add</button></div></div>';
   return h;
