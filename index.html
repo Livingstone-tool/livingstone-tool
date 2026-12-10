@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.10 -->
+<!-- Livingstone v5.11 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.10</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.11</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -1315,6 +1315,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
 
   <div id="page-finance" class="page content">
+    <div style="max-width:1300px;display:flex;justify-content:flex-end;margin-bottom:10px;"><button class="btn btn-sm btn-secondary" onclick="exportAllData(this)" title="Everything in the tool as one Excel file, with a worked-out jobs summary and monthly P&L">⬇ Download all data (Excel)</button></div>
     <div id="finance-root" style="max-width:1300px;"></div>
   </div>
 
@@ -9628,6 +9629,117 @@ function generateWeeklyReportText(weekLabel, allJobs, newJobRefs, weekCosts, tot
   return text;
 }
 
+// ============================================================
+// DOWNLOAD ALL DATA (v5.11) — one Excel workbook: a worked-out Jobs summary and Monthly P&L
+// (same rules as the Finance page, ex VAT), then a tab per area with the raw records.
+// ============================================================
+async function exportAllData(btn) {
+  const label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gathering data…'; }
+  try {
+    await loadSheetJS();
+    const safe = p => p.catch(() => null);
+    const [, , , , , todos, qtodos, tenders, opps, oh, px, dl, actions] = await Promise.all([
+      safe(loadInvoicesFromSupabase()), safe(loadGrowthFromSupabase()), safe(loadCouncilFromSupabase()), safe(ohLoad()), safe(finLoadLatestMeeting()),
+      safe(supa.get('job_todos', 'order=created_at.asc')), safe(supa.get('quote_todos', 'order=created_at.asc')), safe(supa.get('tenders', 'order=created_at.asc')),
+      safe(supa.get('opportunities', 'order=created_at.asc')), safe(supa.get('overheads', 'order=category.asc')),
+      safe(supa.get('personal_expenses', 'order=date.asc')), safe(supa.get('director_loans', 'order=date.asc')), safe(supa.get('actions', 'order=sort_order.asc'))
+    ]);
+    const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+    const flat = v => v == null ? '' : Array.isArray(v) || typeof v === 'object' ? JSON.stringify(v) : v;
+    const raw = rows => (rows || []).map(r => { const o = {}; Object.keys(r).forEach(k => { if (k !== 'id') o[k] = flat(r[k]); }); return o; });
+    const actText = a => { const l = (typeof plSorted === 'function' ? plSorted(typeof a === 'string' ? plParseActivity(a) : a) : [])[0]; return l ? l.date + ' ' + (l.who ? l.who + ': ' : '') + l.text : ''; };
+    const wb = XLSX.utils.book_new();
+    const add = (name, rows, widths) => {
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: 'No data' }]);
+      if (rows.length) ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: (widths && widths[k]) || Math.min(40, Math.max(10, k.length + 2)) }));
+      XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+    };
+
+    // 1. Jobs summary (worked out)
+    add('Jobs summary', db.jobs.map(j => {
+      const f = finJob(j.ref), pl = finPlanned(j);
+      return {
+        Ref: j.ref, Job: j.name || '', Client: (j.client && j.client.name) || (typeof j.client === 'string' ? j.client : ''), Status: j.status || '', Archived: JOB_ARCHIVED.includes(j.status) ? 'yes' : '', 'Cash/Acc': j.paymentMethod || 'account',
+        Start: j.startDate || '', End: j.endDate || '', 'VAT basis': FIN_VAT_LABEL ? (FIN_VAT_LABEL[f.basis] || f.basis) : f.basis,
+        'Quote (as quoted)': r2(f.quote), 'Quote ex VAT': r2(f.contractNet), 'Quoted margin %': pl.pct == null ? '' : pl.pct,
+        'Invoiced ex VAT': r2(f.billedNet), 'Paid ex VAT': r2(f.paidNet), 'Left to invoice ex VAT': r2(f.leftNet), 'Owed to us (inc VAT)': r2(f.outstandingGross),
+        'Labour cost': r2(f.costs.labour), 'Materials cost': r2(f.costs.materials), 'Other cost': r2(f.costs.other), 'Total cost ex VAT': r2(f.costs.net), 'Cost entries': f.costs.entries,
+        'Profit to date (invoiced − costs)': r2(f.profitToDate), 'Expected profit (quote − costs)': f.expectedProfit == null ? '' : r2(f.expectedProfit),
+        'Expected margin %': f.expectedPct == null ? '' : Math.round(f.expectedPct)
+      };
+    }), { Job: 28, Client: 22 });
+
+    // 2. Monthly P&L (worked out) — from the first month with data, by financial year months
+    const dates = (db.invoices || []).map(i => i.date).concat((db.costs || []).map(c => c.date)).filter(Boolean).sort();
+    const now = new Date(), ymNow = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    const p = finPnl((dates[0] || ymNow).slice(0, 7) + '-01', ymNow + '-01');
+    const oh2 = finOverheads(p.months);
+    add('Monthly P&L', p.months.map(m => {
+      const rev = p.revenue[m] || 0, cos = (p.labour[m] || 0) + (p.materials[m] || 0) + (p.other[m] || 0), gp = rev - cos;
+      return { Month: m, 'Sales invoiced': r2(rev), Labour: r2(p.labour[m]), Materials: r2(p.materials[m]), 'Other direct': r2(p.other[m]), 'Gross profit': r2(gp),
+        'Gross margin %': rev ? Math.round(gp / rev * 100) : '', 'Fixed overheads': r2(oh2.fixed[m]), 'General costs': r2(oh2.general[m]),
+        'Net profit': r2(gp - (oh2.total[m] || 0)), 'Overheads estimated?': oh2.est[m] ? 'yes' : '' };
+    }));
+
+    // 3. Invoices + lines
+    const invs = (db.invoices || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    add('Invoices', invs.map(i => ({ Number: i.number, Date: i.date || '', Client: i.client || '', Jobs: (i.jobRefs || []).join(', '), Status: i.status || 'Draft',
+      'Due date': typeof mtgInvoiceDue === 'function' && mtgInvoiceDue(i) ? mtgInvoiceDue(i).toISOString().slice(0, 10) : '', 'Paid date': i.paidDate || '',
+      Subtotal: r2(i.subtotal), VAT: r2(i.vatAmount), Total: r2(i.total), 'Net (ex VAT)': r2(finInvNet(i)), Terms: i.terms || '' })), { Client: 22 });
+    add('Invoice lines', invs.flatMap(i => (i.lines || []).map(l => ({ Invoice: i.number, Date: i.date || '', Status: i.status || 'Draft', Job: l.jobRef || '', Description: l.desc || '', Amount: r2(l.amount), 'Net (ex VAT)': r2(finLineNet(i, l)) }))), { Description: 40 });
+
+    // 4. Costs + allocations
+    const costs = (db.costs || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    add('Costs', costs.map(c => ({ Date: c.date || '', Type: c.type === 'Overhead' ? 'Fixed' : c.type, Description: c.description || '', Supplier: c.supplier || '', Category: c.category || '',
+      Amount: r2(c.amount), 'Net (ex VAT)': r2(finCostNet(c.type, parseFloat(c.amount) || 0, c)), Jobs: (c.allocations || []).map(a => a.jobRef).join(', '),
+      Sub: c.sub || '', Days: c.days || '', 'Day rate': c.dayRate || '', Notes: c.notes || '', 'Auto (fixed cost)': c.ohKey ? 'yes' : '', 'Tara told': c.taraNotified || '' })), { Description: 30, Notes: 30 });
+    add('Cost allocations', costs.flatMap(c => (c.allocations || []).map(a => ({ Date: c.date || '', Type: c.type, Description: c.description || '', Job: a.jobRef, 'Allocated amount': r2(a.amount), 'Allocated net (ex VAT)': r2(finCostNet(c.type, parseFloat(a.amount) || 0, c)) }))));
+
+    // 5. Fixed costs
+    add('Fixed costs', (oh || _oh.rows || []).map(r => ({ Name: r.name, Category: r.category || '', 'How often': r.kind || 'Monthly', Amount: r2(r.amount), 'Pay day': r.pay_day || '', From: r.start_month || '', Until: r.end_month || '', 'Auto-adding from': r.auto_from || '' })));
+
+    // 6. Pipeline (schools, councils, other) + tenders
+    const pipe = [];
+    (db.pipeline || []).forEach(x => pipe.push({ Type: 'School', Name: x.school, Stage: x.stage, Contact: x.contact || '', 'Est value': x.estValue || '', 'Next action': x.nextAction || '', 'Last contact': x.lastContact || '', 'Latest activity': actText(x.activity), Notes: x.notes || '' }));
+    (db.councilPipeline || []).forEach(x => pipe.push({ Type: 'Council', Name: x.council, Stage: x.stage, Contact: x.contact || '', 'Est value': x.estValue || '', 'Next action': x.nextAction || '', 'Last contact': x.lastContact || '', 'Latest activity': actText(x.activity), Notes: x.notes || '' }));
+    (opps || db.opps || []).forEach(x => pipe.push({ Type: x.type || 'Other', Name: x.name, Stage: x.stage, Contact: x.contact || '', 'Est value': x.est_value || x.estValue || '', 'Next action': x.next_action || x.nextAction || '', 'Last contact': x.last_contact || x.lastContact || '', 'Latest activity': actText(x.activity), Notes: x.notes || '' }));
+    add('Pipeline', pipe, { Name: 28, 'Next action': 30, 'Latest activity': 40, Notes: 40 });
+    add('Tenders', (tenders || []).map(t => ({ Title: t.title, Buyer: t.buyer || '', Status: t.status || '', Value: t.value_text || t.value_num || '', Deadline: t.deadline || '', Fit: t.fit || '', Location: t.location || '', URL: t.url || '', Notes: t.notes || '', 'Latest activity': actText(t.activity) })), { Title: 40, URL: 40 });
+
+    // 7. Actions
+    add('Business actions', (actions || []).map(a => ({ List: a.list_type || '', Action: a.description || '', Owner: a.owner || '', Due: a.due || '', Status: a.status || '', Priority: a.priority || '', Notes: a.notes || '' })), { Action: 45, Notes: 35 });
+    add('Job actions', (todos || []).map(t => ({ Job: t.job_ref || '', Action: t.text || '', Who: t.who || '', Due: t.due || '', Done: t.done ? 'yes' : '', Notes: t.notes || '' })), { Action: 45 });
+    add('Quotes to complete', raw(qtodos));
+
+    // 8. Quotes
+    add('Quotes', (db.quotes || []).map(q => ({ Quote: q.number || q.jobRef, Client: q.client || '', Date: q.date || '', Mode: q.mode || '', Total: r2(q.total), 'Labour margin %': q.labourMargin, 'Materials margin %': q.matMargin, 'PM fee': r2(q.pmFee), Terms: q.paymentTerms || '' })));
+
+    // 9. Directors
+    add('Directors loans', (dl || []).map(r => ({ Date: r.date || '', Who: r.who, Type: r.kind, Description: r.description || '', Amount: r2(r.amount), 'Signed (+ owed to director)': r2(dlSigned(r)) })));
+    add('Personal expenses', (px || []).map(r => ({ Date: r.date || '', Who: r.who, What: r.item, Category: r.category || '', Amount: r2(r.amount), 'Paid with': r.paid_with || '', Status: r.status || '', Notes: r.notes || '' })));
+
+    // Read me
+    const info = [
+      { Tab: 'Jobs summary', 'What it is': 'One row per job, worked out the same way as the Finance page. All money ex VAT unless it says otherwise.' },
+      { Tab: 'Monthly P&L', 'What it is': 'Sales by invoice date, costs by cost date, ex VAT. "Overheads estimated" = months before fixed costs were logged automatically.' },
+      { Tab: 'Invoices / Invoice lines', 'What it is': 'Every invoice and each line on it, with job refs.' },
+      { Tab: 'Costs / Cost allocations', 'What it is': 'Every cost logged; allocations split costs across jobs.' },
+      { Tab: 'Other tabs', 'What it is': 'Raw records from the tool: fixed costs, pipeline, tenders, actions, quotes, director loans, personal expenses.' },
+      { Tab: 'Exported', 'What it is': new Date().toLocaleString('en-GB') + ' · Livingstone ' + (document.getElementById('app-version') || {}).textContent }
+    ];
+    const ws = XLSX.utils.json_to_sheet(info); ws['!cols'] = [{ wch: 24 }, { wch: 110 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'Read me');
+    wb.SheetNames.unshift(wb.SheetNames.pop());   // Read me first
+    XLSX.writeFile(wb, 'livingstone-data-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  } catch(e) {
+    console.error(e);
+    alert('Couldn\'t build the download: ' + (e.message || e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+
 function loadSheetJS() {
   return new Promise((resolve, reject) => {
     if (typeof XLSX !== 'undefined') { resolve(); return; }
@@ -15307,7 +15419,7 @@ function fmRender() {
   h += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">'
     + '<label style="margin:0;font-size:13px;">Meeting</label><select onchange="renderFinanceMeeting(this.value)" style="width:auto;">' + opts.map(o => '<option value="' + o + '"' + (o === _fm.date ? ' selected' : '') + '>' + new Date(o + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (o === fmISO(today) ? ' (today)' : '') + '</option>').join('') + (opts.includes(fmISO(today)) ? '' : '<option value="' + fmISO(today) + '">New meeting today</option>') + '</select>'
     + '<span id="fm-status" style="font-size:12px;color:var(--text-muted);">' + (_fm.missing ? 'Saved on this device only — run the v5.01 SQL' : (_fm.id ? 'Saved' : 'Not saved yet')) + '</span>'
-    + '<div style="margin-left:auto;display:flex;gap:8px;"><button class="btn btn-sm btn-secondary" onclick="fmCopySummary()">📋 Copy summary for email</button><button class="btn btn-sm btn-primary" onclick="fmSave()">Save</button></div></div>';
+    + '<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sm btn-secondary" onclick="exportAllData(this)">⬇ Download all data</button><button class="btn btn-sm btn-secondary" onclick="fmCopySummary()">📋 Copy summary for email</button><button class="btn btn-sm btn-primary" onclick="fmSave()">Save</button></div></div>';
   const checks = finDataChecks();
   if (checks.length) h += '<div class="alert alert-warning" style="font-size:13px;margin-bottom:16px;">' + checks.length + ' data issue' + (checks.length === 1 ? '' : 's') + ' may skew these figures — see <a href="#" onclick="showPage(\'finance\');return false;">Finance &amp; P&amp;L → Data checks</a>.</div>';
 
