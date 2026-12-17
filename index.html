@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.29 -->
+<!-- Livingstone v5.30 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.29</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.30</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -12112,6 +12112,17 @@ function renderGantt() {
   });
   const allTasks = db.tasks.filter(t => t.start && t.end);
 
+  // v5.30: only show jobs that are live in the period on screen (job dates or any of its tasks overlap it)
+  const _d = x => { const d = new Date(x); d.setHours(0,0,0,0); return d; };
+  const inView = j => {
+    if (j.startDate && j.endDate && _d(j.startDate) < viewEnd && _d(j.endDate) >= ganttStart) return true;
+    return allTasks.some(t => t.jobRef === j.ref && _d(t.start) < viewEnd && _d(t.end) >= ganttStart);
+  };
+  const undated = jobs.filter(j => !j.startDate || !j.endDate);
+  const outside = jobs.filter(j => j.startDate && j.endDate && !inView(j)).length;
+  const shown = jobs.filter(j => j.startDate && j.endDate ? inView(j) : window._ganttShowUndated);
+  jobs.length = 0; shown.forEach(j => jobs.push(j));
+
   let rows = '';
   let hasAnyDates = false;
 
@@ -12207,10 +12218,14 @@ function renderGantt() {
   });
 
   if (!rows) {
-    rows = `<div style="padding:48px;text-align:center;color:var(--text-muted);font-size:13px;">No jobs found. Adjust filters or add jobs with dates.</div>`;
+    rows = `<div style="padding:48px;text-align:center;color:var(--text-muted);font-size:13px;">No jobs on in this period. Use the arrows to move the dates, or adjust the filters.</div>`;
   }
+  const foot = (outside || undated.length) ? `<div style="padding:10px 12px;font-size:12px;color:var(--text-muted);display:flex;gap:14px;align-items:center;border-top:1px solid var(--border);">`
+    + (outside ? `<span>${outside} job${outside === 1 ? '' : 's'} outside these dates hidden</span>` : '')
+    + (undated.length ? `<a href="#" onclick="window._ganttShowUndated=!window._ganttShowUndated;renderGantt();return false;" style="color:var(--copper);">${window._ganttShowUndated ? 'Hide' : 'Show'} ${undated.length} job${undated.length === 1 ? '' : 's'} with no dates</a>` : '')
+    + `</div>` : '';
 
-  container.innerHTML = `<div style="font-size:13px;min-width:${LABEL_W + totalViewW}px;">${headers}${rows}</div>`;
+  container.innerHTML = `<div style="font-size:13px;min-width:${LABEL_W + totalViewW}px;">${headers}${rows}${foot}</div>`;
 
   attachGanttDrag(totalViewW, viewSpanDays);
   attachGanttTooltips();
