@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.28 -->
+<!-- Livingstone v5.29 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.28</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.29</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -2507,7 +2507,7 @@ async function loadFromSupabase() {
     }
     // Actions: Supabase first, fall back to SEED
     if (supaActions && supaActions.length > 0) {
-      db.actionsQ1 = supaActions.filter(a => a.list_type === 'q1').map(a => ({ id: a.id, desc: a.description||'', owner: a.owner||'', due: a.due||'', priority: a.priority||'Medium', status: a.status||'To Do', notes: a.notes||'' }));
+      db.actionsQ1 = supaActions.filter(a => a.list_type === 'q1').map(a => ({ sortOrder: a.sort_order, id: a.id, desc: a.description||'', owner: a.owner||'', due: a.due||'', priority: a.priority||'Medium', status: a.status||'To Do', notes: a.notes||'' }));
       db.actionsLT = supaActions.filter(a => a.list_type === 'lt').map(a => ({ id: a.id, desc: a.description||'', owner: a.owner||'', due: a.due||'', priority: a.priority||'Medium', status: a.status||'To Do', notes: a.notes||'' }));
     } else {
       db.actionsQ1 = SEED.actionsQ1 || [];
@@ -15008,13 +15008,13 @@ function renderMeetingNow() {
   const doneLast = (a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0);
 
   // 1a. Business actions
-  const bizRows = stable('biz', (db.actionsQ1 || []).map((a, i) => ({ a, i, due: due(a.due), done: a.status === 'Completed' })).filter(x => !x.done || _mtg.doneObjs.has(x.a)).sort(byDue).sort(doneLast), x => x.a);
+  const bizRows = (db.actionsQ1 || []).map((a, i) => ({ a, i, due: due(a.due), done: a.status === 'Completed' })).filter(x => !x.done || _mtg.doneObjs.has(x.a)).sort(doneLast);   // v5.29: your own order — drag ⠿ to move
   const [bizSoon, bizLater] = splitStable('biz', bizRows, x => x.a);
   h += mtgSectionStart('Business actions', '', subSummary(bizSoon.filter(x => !x.done)) + (bizRows.some(x => x.done) ? ' · ' + bizRows.filter(x => x.done).length + ' done this meeting' : ''));
-  h += '<div class="table-wrap"><table><thead><tr><th>Action</th><th>Who</th><th>Due</th><th>Status</th><th style="width:30%;">Notes</th><th></th></tr></thead><tbody>';
+  h += '<div class="table-wrap"><table><thead><tr><th style="width:18px;"></th><th>Action</th><th>Who</th><th>Due</th><th>Status</th><th style="width:30%;">Notes</th><th></th></tr></thead><tbody id="mtg-biz-body">';
   const bizShown = _mtg.showLaterBiz ? bizRows : bizSoon;
-  if (!bizShown.length) h += '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;padding:16px;">No open business actions.</td></tr>';
-  bizShown.forEach(x => { h += '<tr' + doneStyle(x.done) + '><td>' + editText(x.a.desc, 'mtgSetActionDesc(' + x.i + ',this.value)', x.done) + '</td><td>' + whoCell(mtgOwnerName(x.a.owner) === '—' ? '' : mtgOwnerName(x.a.owner), 'mtgSetActionWho(\'q1\',' + x.i + ',this.value)') + '</td><td>' + dueCell(x.due, 'mtgSetBizDue(' + x.i + ',this.value)', x.done) + '</td><td>' + statusSel('q1', x.i, x.a.status) + '</td><td>' + notesCell(x.a.notes, 'mtgSetActionNotes(\'q1\',' + x.i + ',this.value)') + '</td><td>' + '<button onclick="mtgDeleteAction(' + x.i + ')" title="Delete action" style="border:none;background:none;cursor:pointer;color:var(--danger);opacity:.5;">✕</button>' + '</td></tr>'; });
+  if (!bizShown.length) h += '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;padding:16px;">No open business actions.</td></tr>';
+  bizShown.forEach(x => { h += '<tr' + doneStyle(x.done) + ' data-ai="' + x.i + '" ondragover="actDragOver(event,this)" ondragleave="this.style.boxShadow=\'\'" ondrop="actDrop(event,this)"><td class="act-grip" title="Drag to move" ondragstart="actDragStart(event,this.parentNode)" ondragend="this.parentNode.style.opacity=\'\'" style="color:var(--text-muted);font-size:16px;user-select:none;padding-right:0;"><span draggable="true" style="cursor:grab;display:inline-block;padding:4px 2px;">⠿</span></td><td>' + editText(x.a.desc, 'mtgSetActionDesc(' + x.i + ',this.value)', x.done) + '</td><td>' + whoCell(mtgOwnerName(x.a.owner) === '—' ? '' : mtgOwnerName(x.a.owner), 'mtgSetActionWho(\'q1\',' + x.i + ',this.value)') + '</td><td>' + dueCell(x.due, 'mtgSetBizDue(' + x.i + ',this.value)', x.done) + '</td><td>' + statusSel('q1', x.i, x.a.status) + '</td><td>' + notesCell(x.a.notes, 'mtgSetActionNotes(\'q1\',' + x.i + ',this.value)') + '</td><td>' + '<button onclick="mtgDeleteAction(' + x.i + ')" title="Delete action" style="border:none;background:none;cursor:pointer;color:var(--danger);opacity:.5;">✕</button>' + '</td></tr>'; });
   h += '</tbody></table></div>' + laterBtn('showLaterBiz', bizLater.length) + addForm('biz') + '</div></div>';
 
   // 1b. Job actions
@@ -15266,6 +15266,28 @@ async function mtgSetTodoDue(id, val) {
   try { await supa.patch('job_todos', id, { due_date: val || null }); } catch(e) { alert('Couldn\'t save that date — check your connection.'); }
 }
 
+// v5.29: drag business actions into your own order (saved, so Tom sees it too)
+function actNextOrder() { return (db.actionsQ1 || []).reduce((m, a) => Math.max(m, a.sortOrder == null ? -1 : +a.sortOrder), (db.actionsQ1 || []).length - 1) + 1; }
+let _actDrag = null;
+function actDragStart(e, tr) { _actDrag = +tr.dataset.ai; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(_actDrag)); } catch(x) {} setTimeout(() => { tr.style.opacity = '.4'; }, 0); }
+function actDragOver(e, tr) {
+  if (_actDrag == null) return; e.preventDefault();
+  const r = tr.getBoundingClientRect(), below = e.clientY > r.top + r.height / 2;
+  tr.style.boxShadow = below ? 'inset 0 -3px 0 var(--accent,#B5DD3C)' : 'inset 0 3px 0 var(--accent,#B5DD3C)'; tr.dataset.below = below ? '1' : '';
+}
+function actDrop(e, tr) {
+  e.preventDefault(); tr.style.boxShadow = '';
+  const from = _actDrag; _actDrag = null; let to = +tr.dataset.ai;
+  if (from == null || isNaN(to) || from === to) return;
+  const list = db.actionsQ1, item = list[from], target = list[to];
+  if (!item || !target) return;
+  list.splice(from, 1);
+  let at = list.indexOf(target) + (tr.dataset.below ? 1 : 0);
+  list.splice(at, 0, item);
+  list.forEach((a, k) => { if (a.sortOrder !== k) { a.sortOrder = k; if (a.id) supa.patch('actions', a.id, { sort_order: k }).catch(() => {}); } });
+  saveData();
+  renderMeetingNow();
+}
 function mtgSetActionDesc(idx, val) {
   const a = db.actionsQ1[idx]; if (!a) return;
   val = String(val || '').trim();
@@ -15379,7 +15401,7 @@ async function mtgAddAction(kind) {
     } else {
       const owner = mtgOwnerCode(who);
       const action = { desc: text, owner: owner, due: dueVal, priority: 'Medium', status: 'To Do', notes: note };
-      const res = await supa.post('actions', { list_type: 'q1', description: text, owner: owner, due: dueVal || null, priority: 'Medium', status: 'To Do', notes: note, sort_order: db.actionsQ1.length });
+      const res = await supa.post('actions', { list_type: 'q1', description: text, owner: owner, due: dueVal || null, priority: 'Medium', status: 'To Do', notes: note, sort_order: actNextOrder() });
       if (res && res[0]) action.id = res[0].id;
       db.actionsQ1.push(action);
       saveData();
@@ -16155,7 +16177,7 @@ async function fmAddAction() {
   const note = 'From finance meeting ' + mtgShort(mtgParse(_fm.date));
   const action = { desc: text, owner, due, priority: 'Medium', status: 'To Do', notes: note };
   try {
-    const res = await supa.post('actions', { list_type: 'q1', description: text, owner, due: due || null, priority: 'Medium', status: 'To Do', notes: note, sort_order: db.actionsQ1.length });
+    const res = await supa.post('actions', { list_type: 'q1', description: text, owner, due: due || null, priority: 'Medium', status: 'To Do', notes: note, sort_order: actNextOrder() });
     if (res && res[0]) { action.id = res[0].id; a.id = res[0].id; }
   } catch(e) { alert('Couldn\'t add it to Business Actions — check your connection. It\'s kept in this meeting.'); }
   db.actionsQ1.push(action); saveData();
