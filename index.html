@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.25 -->
+<!-- Livingstone v5.26 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.25</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.26</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -1839,7 +1839,7 @@ window.onerror=function(m,s,l,c,e){
         <div class="form-group"><label>Client Email</label><input type="email" id="job-client-email"></div>
         <div class="form-group" style="grid-column:1/-1;"><label>Project Address</label><input type="text" id="job-address" placeholder="Site address"></div>
         <div class="form-group"><label>Job Scale (1-10)</label><input type="number" id="job-scale" min="1" max="10"></div>
-        <input type="hidden" id="job-estimate"><!-- ballpark estimate retired v4.97: kept hidden so old values aren't wiped, but no longer shown or used -->
+        <div class="form-group" id="job-estimate-group"><label>Estimate (£) <span style="font-weight:400;font-size:11px;color:var(--text-muted);">before quoting</span></label><input type="number" id="job-estimate" step="100" placeholder="Rough figure until it's quoted"><div id="job-estimate-note" style="font-size:11px;color:var(--text-muted);margin-top:3px;">Counts in the pipeline until a quote is saved, then the quote takes over.</div></div>
         <div class="form-group"><label>Start Date</label><input type="date" id="job-start"></div>
         <div class="form-group"><label>End Date</label><input type="date" id="job-end"></div>
       </div>
@@ -3430,7 +3430,7 @@ function renderDashboard() {
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = v; };
   const activeStatuses = ['Initial Enquiry','Preparing Quote','Quoted','Confirmed','In Progress','On Hold','Snagging','Completed - Not Paid'];
   const activeJobs = db.jobs.filter(j => activeStatuses.includes(j.status));
-  const pipelineVal = activeJobs.reduce((s,j) => s + (j.quoteValue || 0), 0);
+  const pipelineVal = activeJobs.reduce((s,j) => s + (j.quoteValue || (finJobEstimating(j) ? parseFloat(j.estimate) : 0)), 0);
   const totalCost = activeJobs.reduce((s,j) => s + (j.estCost || 0), 0);
   // Margin uses only jobs with actual quotes and est costs
   const marginJobs = activeJobs.filter(j => j.quoteValue && j.estCost);
@@ -3592,7 +3592,7 @@ function renderPipeline() {
     const colJobs = jobs.filter(j=>j.status===status);
     const total = colJobs.reduce((s,j)=>s+finJobValueNet(j),0);
     const cards = colJobs.map(j=>{
-      const valLabel = j.quoteValue ? finGBP(finJobValueNet(j)) : 'TBC';
+      const valLabel = j.quoteValue ? finGBP(finJobValueNet(j)) : finJobEstimating(j) ? '~' + finGBP(finJobValueNet(j)) + ' <span style="font-size:10px;opacity:.7;">est.</span>' : 'TBC';
       return '<div class="pipeline-card" onclick="openJob(\'' + j.ref + '\')">'
         + '<div class="job-ref">' + j.ref + '</div>'
         + '<div class="job-name">' + j.name + '</div>'
@@ -3640,10 +3640,10 @@ function renderJobsTable() {
     var margin = pl.pct;
     var pctCol = function(p) { return p > 20 ? 'var(--success)' : p > 10 ? '#e67e22' : 'var(--danger)'; };
     // Show the price as quoted (what the client sees), with the VAT tag and the ex-VAT figure the margins use underneath
-    var asQuoted = quoteVal;
+    var asQuoted = quoteVal || (finJobEstimating(j) ? parseFloat(j.estimate) : 0);
     var basisNow = asQuoted ? finVatBasis(j.ref) : '';
     var quoteDisplay = asQuoted
-      ? (quoteVal ? '' : '<span style="color:var(--text-muted);">~</span>') + finGBP(asQuoted)
+      ? (quoteVal ? '' : '<span style="color:var(--text-muted);" title="Estimate — no quote yet">~</span>') + finGBP(asQuoted) + (quoteVal ? '' : ' <span style="font-size:10px;color:var(--text-muted);">est.</span>')
         + (basisNow === 'inc' ? '<div style="font-size:10px;color:var(--text-muted);">' + finGBP(finJobValueNet(j)) + ' ex VAT</div>' : '')
       : '--';
     var estCostDisplay = pl.cost ? finGBP(pl.cost) : '--';
@@ -3782,6 +3782,8 @@ function newJobModal() {
   document.getElementById('job-address').value = '';
   document.getElementById('job-scale').value = '';
   document.getElementById('job-estimate').value = '';
+  document.getElementById('job-estimate').disabled = false;
+  { const en = document.getElementById('job-estimate-note'); if (en) en.textContent = 'Counts in the pipeline until a quote is saved, then the quote takes over.'; }
   document.getElementById('job-start').value = '';
   document.getElementById('job-end').value = '';
   document.getElementById('job-desc').value = '';
@@ -3809,6 +3811,9 @@ function editJobByRef(ref) {
   document.getElementById('job-address').value = j.address || '';
   document.getElementById('job-scale').value = j.scale || '';
   document.getElementById('job-estimate').value = j.estimate || '';
+  { const ei = document.getElementById('job-estimate'), en = document.getElementById('job-estimate-note');
+    if (j.quoteValue) { ei.disabled = true; if (en) en.innerHTML = 'Quoted at <strong>' + finGBP(j.quoteValue) + '</strong> — the quote is used now' + (parseFloat(j.estimate) > 0 ? ' (estimate was ' + finGBP(j.estimate) + ')' : '') + '.'; }
+    else { ei.disabled = false; if (en) en.textContent = 'Counts in the pipeline until a quote is saved, then the quote takes over.'; } }
   document.getElementById('job-start').value = j.startDate || '';
   document.getElementById('job-end').value = j.endDate || '';
   document.getElementById('job-desc').value = j.desc || '';
@@ -15070,7 +15075,7 @@ function renderMeetingNow() {
   h += mtgSectionStart('Pipeline', '10 min', mtgGBP(c.pipelineValue) + ' in enquiries and quotes');
   h += '<div class="table-wrap"><table><thead><tr><th>Lead</th><th>Stage</th><th style="text-align:right;">Value</th><th>Next action</th><th>Last activity</th></tr></thead><tbody>';
   const pipeRows = [];
-  c.pipeJobs.forEach(j => pipeRows.push('<tr><td><a href="#" onclick="openJob(\'' + mtgEsc(j.ref) + '\');return false;"><strong>' + mtgEsc(j.ref) + '</strong></a> ' + mtgEsc(j.name) + '</td><td>' + statusBadge(j.status) + '</td><td style="text-align:right;">' + (j.quoteValue ? mtgGBP(finJobValueNet(j)) : '—') + '</td><td style="font-size:12px;">' + (j.status === 'Quoted' ? 'Follow up on quote' : '') + '</td><td>—</td></tr>'));
+  c.pipeJobs.forEach(j => pipeRows.push('<tr><td><a href="#" onclick="openJob(\'' + mtgEsc(j.ref) + '\');return false;"><strong>' + mtgEsc(j.ref) + '</strong></a> ' + mtgEsc(j.name) + '</td><td>' + statusBadge(j.status) + '</td><td style="text-align:right;">' + (j.quoteValue ? mtgGBP(finJobValueNet(j)) : finJobEstimating(j) ? '~' + mtgGBP(finJobValueNet(j)) + ' <span style="font-size:10px;color:var(--text-muted);">est.</span>' : '—') + '</td><td style="font-size:12px;">' + (j.status === 'Quoted' ? 'Follow up on quote' : '') + '</td><td>—</td></tr>'));
   _td.rows.filter(t => TD_OPEN.includes(t.status) && (tdDaysLeft(t.deadline) == null || tdDaysLeft(t.deadline) >= 0)).forEach(t => pipeRows.push('<tr><td>' + mtgEsc(t.title) + ' <span style="font-size:11px;color:var(--text-muted);">Tender · ' + mtgEsc(t.buyer || '') + '</span></td><td><span class="badge badge-enquiry">' + mtgEsc(t.status) + '</span></td><td style="text-align:right;font-size:12px;">' + mtgEsc(t.value_text || '—') + '</td><td style="font-size:12px;">' + (t.owner ? mtgEsc(t.owner) + ' · ' : '') + 'Decide bid / no-bid</td><td style="font-size:12px;">' + tdDeadlineCell(t) + '</td></tr>'));
   schools.forEach(p => pipeRows.push('<tr><td>' + mtgEsc(p.school) + ' <span style="font-size:11px;color:var(--text-muted);">School</span></td><td><span class="badge badge-enquiry">' + mtgEsc(p.stage) + '</span></td><td style="text-align:right;">' + (p.estValue ? mtgEsc(p.estValue) : '—') + '</td><td style="font-size:12px;">' + mtgEsc(p.nextAction) + '</td><td style="font-size:12px;max-width:280px;color:' + (stale(p.lastContact) ? 'var(--warning)' : 'inherit') + ';">' + (p.lastContact ? mtgEsc(plFmt(p.lastContact)) : 'Never') + (plSorted(p.activity)[0] ? '<div style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + mtgEsc(plSorted(p.activity)[0].text) + '</div>' : '') + '</td></tr>'));
   councils.forEach(p => pipeRows.push('<tr><td>' + mtgEsc(p.council) + ' <span style="font-size:11px;color:var(--text-muted);">Council</span></td><td><span class="badge badge-enquiry">' + mtgEsc(p.stage) + '</span></td><td style="text-align:right;">' + (p.estValue ? mtgEsc(p.estValue) : '—') + '</td><td style="font-size:12px;">' + mtgEsc(p.nextAction) + '</td><td style="font-size:12px;max-width:280px;color:' + (stale(p.lastContact) ? 'var(--warning)' : 'inherit') + ';">' + (p.lastContact ? mtgEsc(plFmt(p.lastContact)) : 'Never') + (plSorted(p.activity)[0] ? '<div style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + mtgEsc(plSorted(p.activity)[0].text) + '</div>' : '') + '</td></tr>'));
@@ -15078,9 +15083,9 @@ function renderMeetingNow() {
   h += pipeRows.length ? pipeRows.join('') : '<tr><td colspan="5" style="color:var(--text-muted);text-align:center;padding:16px;">Pipeline is empty.</td></tr>';
   if (pipeRows.length) {
     const tenders = _td.rows.filter(t => TD_OPEN.includes(t.status) && (tdDaysLeft(t.deadline) == null || tdDaysLeft(t.deadline) >= 0));
-    const jv = c.pipeJobs.reduce((t, j) => t + (j.quoteValue ? finJobValueNet(j) : 0), 0);
+    const jv = c.pipeJobs.reduce((t, j) => t + finJobValueNet(j), 0);
     const ov = schools.concat(councils, others).reduce((t, p) => t + pbNum(p.estValue), 0) + tenders.reduce((t, x) => t + (parseFloat(x.value_num) || 0), 0);
-    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + pipeRows.length + ' lead' + (pipeRows.length === 1 ? '' : 's') + '</td><td></td><td style="text-align:right;">' + mtgGBP(jv + ov) + '</td><td colspan="2" style="font-weight:400;font-size:12px;color:var(--text-muted);">' + mtgGBP(jv) + ' quoted jobs (ex VAT) + ' + mtgGBP(ov) + ' estimated (schools, councils, other, tenders) · leads with no value not counted</td></tr>';
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + pipeRows.length + ' lead' + (pipeRows.length === 1 ? '' : 's') + '</td><td></td><td style="text-align:right;">' + mtgGBP(jv + ov) + '</td><td colspan="2" style="font-weight:400;font-size:12px;color:var(--text-muted);">' + mtgGBP(jv) + ' jobs (quotes, or estimates where not yet quoted, ex VAT) + ' + mtgGBP(ov) + ' estimated (schools, councils, other, tenders) · leads with no value not counted</td></tr>';
   }
   h += '</tbody></table></div>';
   h += '<div style="padding:10px 20px 16px;font-size:12px;color:var(--text-muted);">Change stages on the Pipeline and Growth pages. Amber = no contact in 14+ days.</div>';
@@ -15618,7 +15623,9 @@ function finVatChip(j) {
     + ['inc','plus','none'].map(v => '<option value="' + v + '"' + (v === b ? ' selected' : '') + '>' + FIN_VAT_LABEL[v] + (v === b && src === 'assumed' ? ' ?' : '') + '</option>').join('') + '</select>';
 }
 
-function finJobValueNet(j) { return finToNet(j.quoteValue || 0, finVatBasis(j.ref)); }
+// v5.26: estimate counts until there's a quote (pipeline stages only); once quoted, the quote replaces it. The estimate is kept, not deleted.
+function finJobEstimating(j) { return !j.quoteValue && !!(parseFloat(j.estimate) > 0) && FIN_PIPE.includes(j.status); }
+function finJobValueNet(j) { return finToNet(j.quoteValue || (finJobEstimating(j) ? parseFloat(j.estimate) : 0), finVatBasis(j.ref)); }
 function finPlanned(j) {   // the margin the quote was built with, ex VAT
   const b = finVatBasis(j.ref), q = finToNet(j.quoteValue || 0, b), c = finToNet(j.estCost || 0, b);
   return { quote: q, cost: c, margin: q && c ? q - c : null, pct: q && c ? Math.round((q - c) / q * 100) : null };
