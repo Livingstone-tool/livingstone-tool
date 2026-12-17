@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.13 -->
+<!-- Livingstone v5.14 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -586,7 +586,7 @@
 
   #wish-input { flex:1 !important; width:auto !important; min-width:0 !important; }
   /* JOB ROW TOOLTIP */
-  tr.clickable-row:hover td:first-child .job-row-tip { display: block; }
+  /* v5.14: hover balloon on the jobs list removed at Adam's request */
   .job-row-tip {
     display: none;
     position: absolute;
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.13</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.14</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -7670,6 +7670,19 @@ async function dlDelete(id) {
 // ============================================================
 let _hs = { settings: { buffer: 10000, margin: 25 }, loaded: false, snaps: [], missing: false, last: null };
 const HS_WEIGHTS = { low: 25, net: 15, forward: 20, margin: 15, breakeven: 15, overdue: 10 };
+// Hover explanations (v5.14). {buf} and {margin} are filled from the settings.
+const HS_TIPS = {
+  score: 'One number for overall health. Each scored card counts 100 if green, 50 if amber, 0 if red, weighted: cash low point 25%, forward work 20%, net cash 15%, gross margin 15%, sales vs break-even 15%, overdue 10%. Cards with no data are left out. If cash is forecast to go below zero, the score is capped at 40. 80+ healthy · 50–79 needs attention · under 50 at risk.',
+  net: 'Money you actually have today: bank (Virgin Money) minus what\'s on the card (Capital on Tap). Uses the figures typed into the meeting on screen, otherwise the last saved weekly meeting. Green at {buf} or more · amber from half that · red below.',
+  low: 'The lowest your net cash is forecast to fall in the next 12 weeks. Adds unpaid invoices on their due dates and job balances 2 weeks after each job\'s end date; takes off fixed costs on their pay days and payments listed in the Finance Meeting. Green stays above {buf} · amber dips below it · red goes below zero.',
+  overdue: 'Sent invoices past their due date, and how late the oldest one is. Green none overdue · amber up to 30 days late · red over 30 days.',
+  forward: 'Work you\'ve already won but not yet invoiced, shown as months of fixed costs it would cover. Green 3+ months · amber 1–3 · red under 1. Needs the fixed costs list filled in.',
+  margin: 'Sales minus job costs (labour, materials, other) as a % of sales, over the last 3 full months, ex VAT. Green at or above your {margin}% target · amber within 5 points · red below that. Only as good as the costs logged.',
+  breakeven: 'Average monthly sales over the last 3 full months, against the sales you need each month just to cover fixed costs (fixed costs ÷ gross margin). Green at or above break-even · amber within 20% · red below.',
+  pipeline: 'Jobs at enquiry, preparing quote or quoted, ex VAT, and the share of decided quotes you\'ve won. Shown for context — not part of the score.',
+  trust: 'Gaps that make the other cards less reliable: live jobs with no costs logged, live jobs with no end date, fixed costs with no pay day. Not part of the score — fix these and the score becomes trustworthy.'
+};
+function hsTip(k) { return (HS_TIPS[k] || '').replace('{buf}', finGBP(_hs.settings.buffer)).replace('{margin}', _hs.settings.margin); }
 const HS_COL = { green: 'var(--success,#2d7d4e)', amber: '#d18f00', red: 'var(--danger,#c0392b)', na: 'var(--text-muted,#888)' };
 
 async function hsLoad() {
@@ -7682,6 +7695,15 @@ async function hsLoad() {
   await Promise.all([loadInvoicesFromSupabase().catch(() => {}), ohLoad().catch(() => {}), finLoadLatestMeeting().catch(() => {})]);
   try { const f = await supa.get('finance_meetings', 'order=meeting_date.desc&limit=1'); const d = f && f[0] ? (typeof f[0].data === 'string' ? JSON.parse(f[0].data) : f[0].data) : null; _hs.out = (d && d.out) || []; } catch(e) { _hs.out = []; }
   _hs.loaded = true;
+}
+
+function hsCashSource() {
+  const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+  const active = (document.querySelector('.page.active') || {}).id;
+  if (active === 'page-finmeeting' && typeof _fm !== 'undefined' && _fm.d && _fm.d.bank != null) return { bank: _fm.d.bank, card: _fm.d.card, date: _fm.date, from: 'this finance meeting' };
+  if (typeof _mtg !== 'undefined' && num(_mtg.bank) != null && (active === 'page-meeting' || !_finMtg || (_mtg.date || '') >= (_finMtg.meeting_date || ''))) return { bank: num(_mtg.bank), card: num(_mtg.cotBal), date: _mtg.date, from: 'this weekly meeting' };
+  const sn = (_finMtg && _finMtg.snapshot) || {};
+  return { bank: _finMtg && _finMtg.bank_balance != null ? parseFloat(_finMtg.bank_balance) : null, card: sn.cotBalance != null ? parseFloat(sn.cotBalance) : null, date: _finMtg && _finMtg.meeting_date, from: 'last weekly meeting' };
 }
 
 function hsMonthlyFixed() {
@@ -7713,13 +7735,12 @@ function hsCompute() {
   const S = _hs.settings, buf = S.buffer, target = S.margin, gbp = finGBP;
   const T = {};
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  // Net cash
-  const m = _finMtg, sn = (m && m.snapshot) || {};
-  const bank = m && m.bank_balance != null ? parseFloat(m.bank_balance) : null;
-  const card = sn.cotBalance != null ? parseFloat(sn.cotBalance) : 0;
+  // Net cash — figures typed into a meeting on screen win over the last saved weekly meeting (v5.14)
+  const src = hsCashSource(), m = { meeting_date: src.date };
+  const bank = src.bank, card = src.card || 0;
   const net = bank == null ? null : bank - card;
   T.net = net == null ? { label: 'Net cash', value: '—', sub: 'Enter the bank balance in the weekly meeting', rag: 'na' }
-    : { label: 'Net cash', value: gbp(net), sub: 'bank ' + gbp(bank) + ' − card ' + gbp(card) + (m.meeting_date ? ' · ' + mtgShort(mtgParse(m.meeting_date)) : ''), rag: net >= buf ? 'green' : net >= buf / 2 ? 'amber' : 'red', raw: net };
+    : { label: 'Net cash', value: gbp(net), sub: 'bank ' + gbp(bank) + ' − card ' + gbp(card) + ' · from ' + src.from + (m.meeting_date ? ' (' + mtgShort(mtgParse(m.meeting_date)) + ')' : ''), rag: net >= buf ? 'green' : net >= buf / 2 ? 'amber' : 'red', raw: net };
   // Cash low point
   if (net == null) T.low = { label: 'Cash low point', value: '—', sub: 'needs the bank balance', rag: 'na' };
   else { const lp = hsLowPoint(net); T.low = { label: 'Cash low point (12 wks)', value: gbp(lp.v), sub: 'week of ' + mtgShort(lp.w), rag: lp.v >= buf ? 'green' : lp.v >= 0 ? 'amber' : 'red', raw: lp.v }; }
@@ -7790,7 +7811,7 @@ function hsHTML(r, compact) {
   const trend = sc != null && old ? (sc > old.score ? '▲ up from ' : sc < old.score ? '▼ down from ' : '= same as ') + old.score + ' a month ago' : 'first reading — trend shows after a few weeks';
   let h = '<div class="card" style="margin-bottom:20px;"><div class="card-body" style="padding:18px 20px;">';
   h += '<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">'
-    + '<div style="width:92px;height:92px;border-radius:50%;border:8px solid ' + col + ';display:flex;align-items:center;justify-content:center;flex:none;"><span style="font-size:30px;font-weight:800;color:' + col + ';">' + (sc == null ? '—' : sc) + '</span></div>'
+    + '<div class="hs-tile" tabindex="0" style="position:relative;width:92px;height:92px;border-radius:50%;border:8px solid ' + col + ';display:flex;align-items:center;justify-content:center;flex:none;cursor:help;"><div class="hs-tip" style="width:320px;">' + esc(hsTip('score')) + '</div><span style="font-size:30px;font-weight:800;color:' + col + ';">' + (sc == null ? '—' : sc) + '</span></div>'
     + '<div style="flex:1;min-width:220px;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);">Business health</div>'
     + '<div style="font-size:22px;font-weight:700;color:' + col + ';margin:2px 0;">' + word + '</div>'
     + (r.held.length ? '<div style="font-size:13px;">Held back by: <strong>' + esc(r.held.join(', ')) + '</strong></div>' : (sc != null ? '<div style="font-size:13px;">Everything scored is green.</div>' : ''))
@@ -7802,13 +7823,14 @@ function hsHTML(r, compact) {
     h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;">';
     ['net', 'low', 'overdue', 'forward', 'margin', 'breakeven', 'pipeline', 'trust'].forEach(k => {
       const t = r.T[k], c = t.rag === 'info' ? 'var(--border)' : HS_COL[t.rag];
-      h += '<div style="border:1px solid var(--border);border-left:5px solid ' + c + ';border-radius:6px;padding:10px 12px;background:var(--white);">'
+      h += '<div class="hs-tile" tabindex="0" style="position:relative;border:1px solid var(--border);border-left:5px solid ' + c + ';border-radius:6px;padding:10px 12px;background:var(--white);cursor:help;"><div class="hs-tip">' + esc(hsTip(k)) + '</div>'
         + '<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">' + esc(t.label) + (HS_WEIGHTS[k] ? '' : ' <span style="font-weight:400;text-transform:none;">(not scored)</span>') + '</div>'
         + '<div style="font-size:20px;font-weight:700;margin:2px 0;">' + esc(t.value) + '</div><div style="font-size:12px;color:var(--text-muted);line-height:1.35;">' + esc(t.sub) + '</div></div>';
     });
     h += '</div>';
   }
   h += '</div></div>';
+  h += '<style>.hs-tip{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:400;width:280px;max-width:80vw;background:var(--slate-dark,#2b3440);color:#fff;font-size:12px;line-height:1.45;font-weight:400;text-transform:none;letter-spacing:0;padding:10px 12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);}.hs-tile:hover .hs-tip,.hs-tile:focus .hs-tip{display:block;}</style>';
   return h;
 }
 
@@ -14807,7 +14829,7 @@ function renderMeetingNow() {
   const lastSn = (last && last.snapshot) || {};
   const cotDueD = mtgParse(_mtg.cotDue);
   const cotDueCol = !cotDueD ? '' : cotDueD < c.today ? 'var(--danger)' : (cotDueD - c.today) <= 7 * 86400000 ? 'var(--warning)' : '';
-  const inp = (key, ph, extra) => '<input type="' + (key === 'cotDue' ? 'date' : 'number') + '" step="1" placeholder="' + ph + '" value="' + mtgEsc(_mtg[key]) + '" oninput="_mtg.' + key + '=this.value" onchange="renderMeetingNow()" style="' + (extra || 'font-size:18px;font-weight:700;margin-top:4px;') + '">';
+  const inp = (key, ph, extra) => '<input type="' + (key === 'cotDue' ? 'date' : 'number') + '" step="1" placeholder="' + ph + '" value="' + mtgEsc(_mtg[key]) + '" oninput="_mtg.' + key + '=this.value;if(typeof hsRender===\'function\'&&_hs.loaded)hsRender(\'hs-mtg\',false)" onchange="renderMeetingNow()" style="' + (extra || 'font-size:18px;font-weight:700;margin-top:4px;') + '">';
   const sinceLast = (now, prev) => (prev != null && !isNaN(now)) ? ((now - prev) >= 0 ? '▲ ' : '▼ ') + mtgGBP(Math.abs(now - prev)) + ' since ' + mtgShort(mtgParse(last.meeting_date)) : (prev != null ? 'Last: ' + mtgGBP(prev) : '');
   const awaitingAll = c.overdueTotal + c.awaitingTotal;
   const u = c.uninvoiced;
@@ -15254,6 +15276,7 @@ async function mtgSave() {
   };
   try {
     await supa.upsert('meetings?on_conflict=meeting_date', payload);
+    if (payload.bank_balance != null && (!_finMtg || (payload.meeting_date || '') >= (_finMtg.meeting_date || ''))) _finMtg = Object.assign({}, payload);   // v5.14: dashboard scorecard uses the newest saved figures straight away
     await mtgLoadHistory();
     renderMeetingNow();
     alert('Meeting saved.');
