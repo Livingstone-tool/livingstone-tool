@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.11 -->
+<!-- Livingstone v5.12 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.11</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.12</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -9967,6 +9967,19 @@ function nextInvoiceNum(jobRef) {
   return 'LP-INV-' + String((Math.max(0,...nums) + 1)).padStart(3, '0');
 }
 
+// Client name for an invoice: its own, else the client on its job (v5.12)
+function invClientName(inv) {
+  if (inv && (inv.client || '').trim()) return { name: inv.client.trim(), fromJob: false };
+  const refs = (inv && (inv.jobRefs || []).concat((inv.lines || []).map(l => l.jobRef))) || [];
+  for (const r of refs) { const j = (db.jobs || []).find(x => finSameJob(x.ref, r)); if (j && j.client && (j.client.name || '').trim()) return { name: j.client.name.trim(), fromJob: true }; }
+  return { name: '', fromJob: false };
+}
+function invClientCell(inv, esc) {
+  const c = invClientName(inv);
+  if (!c.name) return '<span style="color:var(--warning);" title="No client on the invoice or its job">⚠ no client</span>';
+  return esc(c.name) + (c.fromJob ? ' <span style="font-size:11px;color:var(--text-muted);" title="Not on the invoice itself — taken from the job. Edit the invoice to add it.">(from job)</span>' : '');
+}
+
 // ---- Job ↔ invoice payment link (v5.09) ----
 // Money in follows invoices; the job status follows the money. Each side offers to update the other — never silently.
 async function linkJobPaidToInvoices(ref) {
@@ -10054,7 +10067,7 @@ function renderInvoicesPage() {
     return `<tr>
       <td style="font-weight:600;">${inv.number}</td>
       <td>${inv.date||''}</td>
-      <td>${inv.client||''}</td>
+      <td>${invClientCell(inv, s => String(s).replace(/</g,'&lt;'))}</td>
       <td style="font-size:12px;">${(inv.jobRefs||[]).join(', ')}</td>
       <td style="font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${(inv.lines||[]).map(l=>l.desc).join('; ')}</td>
       <td style="text-align:right;">£${(inv.subtotal||0).toFixed(2)}</td>
@@ -10326,6 +10339,13 @@ function renderInvTotals() {
 function saveInvoice() {
   const idx = parseInt(document.getElementById('inv-edit-idx').value);
   const lines = window._invLines || [];
+  // v5.12: fill a blank client from the job; warn before saving a sent invoice with no client
+  { const ce = document.getElementById('inv-client');
+    if (ce && !ce.value.trim()) {
+      const c = invClientName({ client: '', lines, jobRefs: [...new Set(lines.map(l => l.jobRef).filter(Boolean))] });
+      if (c.name) ce.value = c.name;
+      else if ((document.getElementById('inv-status').value || 'Draft') !== 'Draft' && !confirm('This invoice has no client name, so the PDF will go out without one. Save anyway?')) return;
+    } }
   const addVat = document.getElementById('inv-vat-toggle')?.checked;
   const vatInclusive = document.getElementById('inv-vat-inclusive')?.checked;
   const lineTotal = lines.reduce((s, l) => s + (l.amount||0), 0);
@@ -14638,7 +14658,7 @@ function renderMeetingNow() {
       const days = x.due ? Math.round((c.today - x.due) / 86400000) : 0;
       const dueTxt = x.tag === 'Draft' ? '<span style="color:var(--text-muted);">Not sent</span>' : (x.tag === 'Overdue' ? '<span style="color:var(--danger);font-weight:600;">' + days + ' day' + (days === 1 ? '' : 's') + ' late</span>' : mtgShort(x.due));
       const btn = x.tag === 'Draft' ? '<button class="btn btn-sm btn-secondary" onclick="mtgSetInvoiceStatus(' + x.i + ',\'Sent\')">Mark sent</button>' : '<button class="btn btn-sm btn-secondary" onclick="mtgSetInvoiceStatus(' + x.i + ',\'Paid\')">Mark paid</button>';
-      h += '<tr><td><strong>' + mtgEsc(x.inv.number) + '</strong> <span class="badge ' + (x.tag === 'Overdue' ? 'badge-hold' : x.tag === 'Draft' ? 'badge-preparing' : 'badge-quoted') + '">' + x.tag + '</span></td><td>' + mtgEsc(x.inv.client) + '</td><td style="text-align:right;">' + mtgGBP(x.inv.total) + '</td><td>' + dueTxt + '</td><td>' + btn + '</td></tr>';
+      h += '<tr><td><strong>' + mtgEsc(x.inv.number) + '</strong> <span class="badge ' + (x.tag === 'Overdue' ? 'badge-hold' : x.tag === 'Draft' ? 'badge-preparing' : 'badge-quoted') + '">' + x.tag + '</span></td><td>' + invClientCell(x.inv, mtgEsc) + '</td><td style="text-align:right;">' + mtgGBP(x.inv.total) + '</td><td>' + dueTxt + '</td><td>' + btn + '</td></tr>';
     });
     h += '</tbody></table></div>';
   }
@@ -14875,6 +14895,11 @@ async function mtgSetTodoStatus(id, val) {
 function mtgSetInvoiceStatus(i, status) {
   const inv = db.invoices[i];
   if (!inv) return;
+  if (status === 'Sent' && !(inv.client || '').trim()) {
+    const c = invClientName(inv);
+    if (c.name) inv.client = c.name;
+    else if (!confirm(inv.number + ' has no client name — add it to the job or the invoice first?\n\nOK = mark it sent anyway, Cancel = go back.')) return;
+  }
   inv.status = status;
   saveInvoices();
   renderMeetingNow();
@@ -15478,7 +15503,7 @@ function fmRender() {
     h += tbl(['Invoice', 'Client', 'right:Amount', 'Due', 'Status', 'Chasing']);
     sent.forEach(inv => {
       const due = mtgInvoiceDue(inv), days = due ? Math.round((today - due) / 86400000) : null;
-      h += '<tr><td>' + esc(inv.number) + '</td><td>' + esc(inv.client || '') + '</td>' + R(gbp(inv.total)) + '<td>' + mtgShort(due) + '</td><td style="' + (days > 0 ? 'color:var(--danger);font-weight:600;' : 'color:var(--text-muted);') + '">' + (days > 0 ? days + ' days overdue' : days === 0 ? 'due today' : 'due in ' + (-days) + ' days') + '</td>'
+      h += '<tr><td>' + esc(inv.number) + '</td><td>' + invClientCell(inv, esc) + '</td>' + R(gbp(inv.total)) + '<td>' + mtgShort(due) + '</td><td style="' + (days > 0 ? 'color:var(--danger);font-weight:600;' : 'color:var(--text-muted);') + '">' + (days > 0 ? days + ' days overdue' : days === 0 ? 'due today' : 'due in ' + (-days) + ' days') + '</td>'
         + '<td><select onchange="fmSet(\'chase.' + esc(inv.number) + '\',this.value)" style="width:auto;padding:3px 4px;font-size:12px;"><option value="">—</option>' + FM_WHO.map(w => '<option' + ((d.chase || {})[inv.number] === w ? ' selected' : '') + '>' + w + '</option>').join('') + '</select></td></tr>';
     });
     h += '</tbody></table></div>';
