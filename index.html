@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.23 -->
+<!-- Livingstone v5.24 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.23</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.24</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -7671,11 +7671,11 @@ async function dlDelete(id) {
 // Data trust and pipeline are shown but not scored.
 // ============================================================
 let _hs = { settings: { buffer: 10000, margin: 25 }, loaded: false, snaps: [], missing: false, last: null };
-const HS_WEIGHTS = { net: 30, forward: 25, margin: 25, overdue: 20 };   // v5.16: cash low point & break-even replaced by "Where we stand"
+const HS_WEIGHTS = { net: 40, margin: 35, overdue: 25 };   // v5.24: forward work dropped   // v5.16: cash low point & break-even replaced by "Where we stand"
 const HS_TARGET_PROFIT = 0.20;   // assumed profit on every job: expected cost = quote ex VAT × 80%
 // Hover explanations (v5.14). {buf} and {margin} are filled from the settings.
 const HS_TIPS = {
-  score: 'One number for overall health. Each scored card counts 100 if green, 50 if amber, 0 if red, weighted: net cash 30%, forward work 25%, gross margin 25%, overdue 20%. Cards with no data are left out. If "where we\'ll be when current jobs are done" is below zero, the score is capped at 40. 80+ healthy · 50–79 needs attention · under 50 at risk.',
+  score: 'One number for overall health. Each scored card counts 100 if green, 50 if amber, 0 if red, weighted: net cash 40%, gross margin 35%, overdue 25%. Cards with no data are left out. If "where we\'ll be when current jobs are done" is below zero, the score is capped at 40. 80+ healthy · 50–79 needs attention · under 50 at risk.',
   stand: 'Where the business ends up if every current job is finished and everyone pays: cash in the bank, minus the card, plus everything still to come in (work not yet invoiced and unpaid invoices, both without VAT as that goes to HMRC), minus the costs still to come on live jobs. Costs still to come = quote ex VAT × 80% (assuming 20% profit) × the share of the job not yet done (from % done on the jobs list). Before overheads.',
   net: 'Money you actually have today: bank (Virgin Money) minus what\'s on the card (Capital on Tap). Uses the figures typed into the meeting on screen, otherwise the last saved weekly meeting. Green at {buf} or more · amber from half that · red below.',
   low: 'The lowest your net cash is forecast to fall in the next 12 weeks. Adds unpaid invoices on their due dates and job balances 2 weeks after each job\'s end date; takes off fixed costs on their pay days and payments listed in the Finance Meeting. Green stays above {buf} · amber dips below it · red goes below zero.',
@@ -7932,7 +7932,7 @@ function hsHTML(r, compact) {
   if (r.T.trust.rag !== 'green') h += '<div style="font-size:12px;background:#fff6e0;border-radius:6px;padding:6px 10px;margin-bottom:12px;color:#7a5600;">⚠ Treat with caution: ' + esc(r.T.trust.sub) + '.</div>';
   if (!compact) {
     h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;">';
-    ['net', 'overdue', 'forward', 'margin', 'pipeline', 'trust'].forEach(k => {
+    ['net', 'overdue', 'margin', 'pipeline', 'trust'].forEach(k => {
       const t = r.T[k], c = t.rag === 'info' ? 'var(--border)' : HS_COL[t.rag];
       h += '<div class="hs-tile" tabindex="0" data-tip="' + esc(hsTip(k)) + '" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onfocus="hsTipShow(this)" onblur="hsTipHide()" style="border:1px solid var(--border);border-left:5px solid ' + c + ';border-radius:6px;padding:10px 12px;background:var(--white);cursor:help;">'
         + '<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">' + esc(t.label) + (HS_WEIGHTS[k] ? '' : ' <span style="font-weight:400;text-transform:none;">(not scored)</span>') + '</div>'
