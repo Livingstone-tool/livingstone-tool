@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.18 -->
+<!-- Livingstone v5.19 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.18</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.19</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -7835,6 +7835,7 @@ function hsStandHTML(st) {
   if (st.rows.length) {
     h += '<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;color:var(--text-muted);">Show by job</summary><div style="overflow-x:auto;"><table style="width:100%;font-size:12px;margin-top:6px;"><thead><tr><th>Job</th><th>Status</th><th style="text-align:right;">% done</th><th style="text-align:right;">Quote ex VAT</th><th style="text-align:right;">Left to invoice</th><th style="text-align:right;">Costs to come</th><th style="text-align:right;">Spent so far</th></tr></thead><tbody>';
     st.rows.sort((a, b) => b.toCome - a.toCome).forEach(r => { h += '<tr><td>' + esc(r.j.name || r.j.ref) + '</td><td>' + esc(r.j.status) + '</td><td style="text-align:right;">' + r.p.pct + '%' + (r.p.set ? '' : r.p.assumed ? '*' : ' ⚠') + '</td><td style="text-align:right;">' + g(r.f.contractNet) + '</td><td style="text-align:right;">' + g(r.f.leftNet) + '</td><td style="text-align:right;">' + g(r.toCome) + '</td><td style="text-align:right;' + (r.over ? 'color:var(--danger);font-weight:600;' : '') + '">' + g(r.logged) + '</td></tr>'; });
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total</td><td></td><td></td><td style="text-align:right;">' + g(st.confirmed) + '</td><td style="text-align:right;">' + g(st.toInvoice) + '</td><td style="text-align:right;">' + g(st.costs) + '</td><td style="text-align:right;">' + g(st.rows.reduce((t, r) => t + r.logged, 0)) + '</td></tr>';
     h += '</tbody></table><div style="font-size:11px;color:var(--text-muted);margin-top:4px;">* assumed from the status (Confirmed 0%, Snagging 90%, Completed – Not Paid 100%) until set.</div></div></details>';
   }
   h += '</div></div>';
@@ -14953,6 +14954,8 @@ function renderMeetingNow() {
       const btn = x.tag === 'Draft' ? '<button class="btn btn-sm btn-secondary" onclick="mtgSetInvoiceStatus(' + x.i + ',\'Sent\')">Mark sent</button>' : '<button class="btn btn-sm btn-secondary" onclick="mtgSetInvoiceStatus(' + x.i + ',\'Paid\')">Mark paid</button>';
       h += '<tr><td><strong>' + mtgEsc(x.inv.number) + '</strong> <span class="badge ' + (x.tag === 'Overdue' ? 'badge-hold' : x.tag === 'Draft' ? 'badge-preparing' : 'badge-quoted') + '">' + x.tag + '</span></td><td>' + invClientCell(x.inv, mtgEsc) + '</td><td style="text-align:right;">' + mtgGBP(x.inv.total) + '</td><td>' + dueTxt + '</td><td>' + btn + '</td></tr>';
     });
+    { const sum = f => invRows.filter(f).reduce((t, x) => t + (x.inv.total || 0), 0), dr = sum(x => x.tag === 'Draft'), od = sum(x => x.tag === 'Overdue'), se = sum(x => x.tag !== 'Draft');
+      h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + invRows.length + ' invoice' + (invRows.length === 1 ? '' : 's') + '</td><td style="font-weight:400;font-size:12px;color:var(--text-muted);">' + [dr ? mtgGBP(dr) + ' draft' : '', se ? mtgGBP(se) + ' sent' : '', od ? '<span style="color:var(--danger);">' + mtgGBP(od) + ' overdue</span>' : ''].filter(Boolean).join(' · ') + '</td><td style="text-align:right;">' + mtgGBP(dr + se) + '</td><td colspan="2"></td></tr>'; }
     h += '</tbody></table></div>';
   }
 
@@ -14966,6 +14969,7 @@ function renderMeetingNow() {
     u.noQuote.forEach(r => {
       h += '<tr><td><a href="#" onclick="openJob(\'' + mtgEsc(r.job.ref) + '\');return false;"><strong>' + mtgEsc(r.job.ref) + '</strong></a> ' + mtgEsc(r.job.name) + '</td><td>' + statusBadge(r.job.status) + '</td><td colspan="3" style="color:var(--warning);font-size:12px;">No quote in the Quote Builder, so it can\'t be counted</td><td></td></tr>';
     });
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + u.rows.length + ' job' + (u.rows.length === 1 ? '' : 's') + '</td><td></td><td style="text-align:right;">' + mtgGBP(u.rows.reduce((t, r) => t + r.contractNet, 0)) + '</td><td style="text-align:right;">' + mtgGBP(u.rows.reduce((t, r) => t + r.billedNet, 0)) + '</td><td style="text-align:right;">' + mtgGBP(u.total) + '</td><td></td></tr>';
     h += '</tbody></table></div>';
   }
   h += '<div style="padding:10px 20px 16px;font-size:12px;color:var(--text-muted);">Supplier and subbie bills aren\'t in the app — check what\'s due next week in Xero.</div>';
@@ -14991,6 +14995,8 @@ function renderMeetingNow() {
       '<td style="font-size:12px;">' + (crew.length ? mtgEsc(crew.join(', ')) : '<span style="color:var(--warning);">Nothing scheduled</span>') + '</td>' +
       '<td><button class="btn btn-sm btn-secondary" onclick="mtgPrefillAction(\'' + mtgEsc(j.ref) + '\')">+ Action</button></td></tr>';
   });
+  if (c.liveJobs.length) { const fs = c.liveJobs.map(j => finJob(j.ref)), q = fs.reduce((t, f) => t + (f.job.quoteValue ? f.contractNet : 0), 0), co = fs.reduce((t, f) => t + f.costs.net, 0);
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + c.liveJobs.length + ' job' + (c.liveJobs.length === 1 ? '' : 's') + '</td><td></td><td style="text-align:right;">' + mtgGBP(q) + '</td><td style="text-align:right;">' + mtgGBP(co) + '</td><td style="font-weight:400;font-size:12px;color:var(--text-muted);">' + (q ? Math.round(co / q * 100) + '% of quotes spent' : '') + '</td><td>' + c.liveJobs.reduce((t, j) => t + _mtg.todos.filter(x => x.jobRef === j.ref && !x.done).length, 0) + '</td><td colspan="2"></td></tr>'; }
   h += '</tbody></table></div>';
   h += '<div style="padding:10px 20px 16px;font-size:12px;color:var(--text-muted);">All ex VAT. Margin shows once a job reaches snagging; before that, how much of the quote has been spent. Extras to quote go in the Quote Builder; schedule changes in Planning → Schedule.</div>';
   h += '</div></div>';
@@ -15009,6 +15015,12 @@ function renderMeetingNow() {
   councils.forEach(p => pipeRows.push('<tr><td>' + mtgEsc(p.council) + ' <span style="font-size:11px;color:var(--text-muted);">Council</span></td><td><span class="badge badge-enquiry">' + mtgEsc(p.stage) + '</span></td><td style="text-align:right;">' + (p.estValue ? mtgEsc(p.estValue) : '—') + '</td><td style="font-size:12px;">' + mtgEsc(p.nextAction) + '</td><td style="font-size:12px;max-width:280px;color:' + (stale(p.lastContact) ? 'var(--warning)' : 'inherit') + ';">' + (p.lastContact ? mtgEsc(plFmt(p.lastContact)) : 'Never') + (plSorted(p.activity)[0] ? '<div style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + mtgEsc(plSorted(p.activity)[0].text) + '</div>' : '') + '</td></tr>'));
   others.forEach(p => pipeRows.push('<tr><td>' + mtgEsc(p.name) + ' <span style="font-size:11px;color:var(--text-muted);">' + mtgEsc(p.type || 'Other') + '</span></td><td><span class="badge badge-enquiry">' + mtgEsc(p.stage) + '</span></td><td style="text-align:right;">' + (p.estValue ? mtgEsc(p.estValue) : '—') + '</td><td style="font-size:12px;">' + mtgEsc(p.nextAction) + '</td><td style="font-size:12px;max-width:280px;color:' + (stale(p.lastContact) ? 'var(--warning)' : 'inherit') + ';">' + (p.lastContact ? mtgEsc(plFmt(p.lastContact)) : 'Never') + (plSorted(p.activity)[0] ? '<div style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + mtgEsc(plSorted(p.activity)[0].text) + '</div>' : '') + '</td></tr>'));
   h += pipeRows.length ? pipeRows.join('') : '<tr><td colspan="5" style="color:var(--text-muted);text-align:center;padding:16px;">Pipeline is empty.</td></tr>';
+  if (pipeRows.length) {
+    const tenders = _td.rows.filter(t => TD_OPEN.includes(t.status) && (tdDaysLeft(t.deadline) == null || tdDaysLeft(t.deadline) >= 0));
+    const jv = c.pipeJobs.reduce((t, j) => t + (j.quoteValue ? finJobValueNet(j) : 0), 0);
+    const ov = schools.concat(councils, others).reduce((t, p) => t + pbNum(p.estValue), 0) + tenders.reduce((t, x) => t + (parseFloat(x.value_num) || 0), 0);
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + pipeRows.length + ' lead' + (pipeRows.length === 1 ? '' : 's') + '</td><td></td><td style="text-align:right;">' + mtgGBP(jv + ov) + '</td><td colspan="2" style="font-weight:400;font-size:12px;color:var(--text-muted);">' + mtgGBP(jv) + ' quoted jobs (ex VAT) + ' + mtgGBP(ov) + ' estimated (schools, councils, other, tenders) · leads with no value not counted</td></tr>';
+  }
   h += '</tbody></table></div>';
   h += '<div style="padding:10px 20px 16px;font-size:12px;color:var(--text-muted);">Change stages on the Pipeline and Growth pages. Amber = no contact in 14+ days.</div>';
   h += '</div></div>';
@@ -15786,6 +15798,7 @@ function fmRender() {
   h += '<div style="margin-top:14px;font-weight:600;font-size:13px;">Payments going out (VAT, wages, supplier bills, loan…)</div>';
   h += tbl(['What', 'right:Amount (£)', 'Date', '']);
   (d.out || []).forEach((o, i) => { h += '<tr><td><input value="' + esc(o.label || '') + '" onchange="_fm.d.out[' + i + '].label=this.value;fmSet(\'out\',_fm.d.out);fmRender()" style="width:100%;padding:4px 6px;"></td><td style="text-align:right;"><input type="number" step="0.01" value="' + (o.amount ?? '') + '" onchange="_fm.d.out[' + i + '].amount=fmNum(this.value);fmSet(\'out\',_fm.d.out);fmRender()" style="width:110px;padding:4px 6px;text-align:right;"></td><td><input type="date" value="' + esc(o.date || '') + '" onchange="_fm.d.out[' + i + '].date=this.value;fmSet(\'out\',_fm.d.out);fmRender()" style="width:150px;padding:4px 6px;"></td><td><button onclick="_fm.d.out.splice(' + i + ',1);fmSet(\'out\',_fm.d.out);fmRender()" title="Remove" style="border:none;background:none;cursor:pointer;color:var(--danger);opacity:.5;">✕</button></td></tr>'; });
+  if ((d.out || []).length) h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total</td>' + R(gbp((d.out || []).reduce((t, o) => t + (+o.amount || 0), 0))) + '<td colspan="2"></td></tr>';
   h += '<tr><td><input id="fm-out-label" placeholder="e.g. VAT quarter, wages, merchant bill" style="width:100%;padding:4px 6px;"></td><td style="text-align:right;"><input id="fm-out-amt" type="number" step="0.01" style="width:110px;padding:4px 6px;text-align:right;"></td><td><input id="fm-out-date" type="date" style="width:150px;padding:4px 6px;"></td><td><button class="btn btn-sm btn-secondary" onclick="fmAddOut()">Add</button></td></tr></tbody></table></div>';
   h += end('outlook');
 
@@ -15801,6 +15814,7 @@ function fmRender() {
       h += '<tr><td>' + esc(inv.number) + '</td><td>' + invClientCell(inv, esc) + '</td>' + R(gbp(inv.total)) + '<td>' + mtgShort(due) + '</td><td style="' + (days > 0 ? 'color:var(--danger);font-weight:600;' : 'color:var(--text-muted);') + '">' + (days > 0 ? days + ' days overdue' : days === 0 ? 'due today' : 'due in ' + (-days) + ' days') + '</td>'
         + '<td><select onchange="fmSet(\'chase.' + esc(inv.number) + '\',this.value)" style="width:auto;padding:3px 4px;font-size:12px;"><option value="">—</option>' + FM_WHO.map(w => '<option' + ((d.chase || {})[inv.number] === w ? ' selected' : '') + '>' + w + '</option>').join('') + '</select></td></tr>';
     });
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + sent.length + '</td><td></td>' + R(gbp(rec.total)) + '<td></td><td style="color:var(--danger);">' + (overdue.length ? gbp(overdue.reduce((t, i) => t + (i.total || 0), 0)) + ' overdue' : '') + '</td><td></td></tr>';
     h += '</tbody></table></div>';
   }
   h += end('owed');
@@ -15809,7 +15823,8 @@ function fmRender() {
   const un = finUninvoiced();
   h += sec(4, 'Work not yet invoiced', gbp(un.total) + ' ex VAT left to invoice on live jobs');
   if (!un.rows.length) h += '<div style="color:var(--text-muted);font-size:13px;">Nothing left to invoice on live jobs.</div>';
-  else { h += tbl(['Job', 'Status', 'right:Quote (ex VAT)', 'right:Invoiced', 'right:Left to invoice', 'Expected end']); un.rows.sort((a, b) => b.leftNet - a.leftNet).forEach(f => { h += '<tr><td>' + esc(f.job.name || f.ref) + '</td><td>' + esc(f.job.status) + '</td>' + R(gbp(f.contractNet)) + R(gbp(f.billedNet)) + R('<strong>' + gbp(f.leftNet) + '</strong>') + '<td>' + (f.job.endDate ? mtgShort(mtgParse(f.job.endDate)) : '<span style="color:var(--warning);">not set</span>') + ' <a href="#" onclick="editJobByRef(\'' + esc(f.ref) + '\');return false;" style="font-size:11px;">edit job</a></td></tr>'; }); h += '</tbody></table></div>'; }
+  else { h += tbl(['Job', 'Status', 'right:Quote (ex VAT)', 'right:Invoiced', 'right:Left to invoice', 'Expected end']); un.rows.sort((a, b) => b.leftNet - a.leftNet).forEach(f => { h += '<tr><td>' + esc(f.job.name || f.ref) + '</td><td>' + esc(f.job.status) + '</td>' + R(gbp(f.contractNet)) + R(gbp(f.billedNet)) + R('<strong>' + gbp(f.leftNet) + '</strong>') + '<td>' + (f.job.endDate ? mtgShort(mtgParse(f.job.endDate)) : '<span style="color:var(--warning);">not set</span>') + ' <a href="#" onclick="editJobByRef(\'' + esc(f.ref) + '\');return false;" style="font-size:11px;">edit job</a></td></tr>'; });
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + un.rows.length + ' jobs</td><td></td>' + R(gbp(un.rows.reduce((t, f) => t + f.contractNet, 0))) + R(gbp(un.rows.reduce((t, f) => t + f.billedNet, 0))) + R(gbp(un.total)) + '<td></td></tr></tbody></table></div>'; }
   if (un.noQuote.length) h += '<div style="margin-top:6px;font-size:12px;color:var(--warning);">No quote in the tool, so not counted: ' + un.noQuote.map(f => esc(f.job.name || f.ref)).join(', ') + '.</div>';
   h += end('uninvoiced');
 
@@ -15845,6 +15860,7 @@ function fmRender() {
       const thin = f.job.status === 'Confirmed' ? '' : f.costs.entries === 0 ? 'No costs logged' : (done && f.costs.net < f.contractNet * 0.3 ? 'Costs look low — anything missing?' : '');
       h += '<tr><td>' + esc(f.job.name || f.ref) + '</td><td>' + esc(f.job.status) + '</td>' + R(gbp(f.contractNet)) + R(pl.pct == null ? '—' : pl.pct + '%') + R(gbp(f.costs.net) + ' <span style="font-size:11px;color:var(--text-muted);">(' + f.costs.entries + ')</span>') + '<td style="text-align:right;color:' + pc.col + ';">' + pc.html + '</td><td style="font-size:12px;color:var(--warning);">' + thin + '</td></tr>';
     });
+    { const q = jobsPJ.reduce((t, f) => t + f.contractNet, 0), co = jobsPJ.reduce((t, f) => t + f.costs.net, 0); h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + jobsPJ.length + ' jobs</td><td></td>' + R(gbp(q)) + '<td></td>' + R(gbp(co)) + '<td style="text-align:right;font-weight:400;font-size:12px;color:var(--text-muted);">' + (q ? Math.round(co / q * 100) + '% of quotes spent' : '') + '</td><td></td></tr>'; }
     h += '</tbody></table></div>';
     const missing = jobsPJ.filter(f => f.costs.entries === 0 && f.job.status !== 'Confirmed').length;
     if (missing) h += '<div style="margin-top:6px;font-size:13px;color:var(--warning);">' + missing + ' job' + (missing === 1 ? ' has' : 's have') + ' no costs logged at all. Profit on these is unknown until the bills are in the cost tracker.</div>';
@@ -15860,7 +15876,7 @@ function fmRender() {
   else {
     h += tbl(['Fixed cost', 'Category', 'How often', 'Pay day', 'right:Amount', 'right:Per month']);
     ohRows.sort((a, b) => ohMonthly(b) - ohMonthly(a)).forEach(r => { h += '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.category || '') + '</td><td>' + esc(r.kind || 'Monthly') + '</td><td>' + (parseInt(r.pay_day) ? parseInt(r.pay_day) : '<span style="color:var(--warning);">not set</span>') + '</td>' + R(gbp(parseFloat(r.amount) || 0)) + R(gbp(ohMonthly(r))) + '</tr>'; });
-    h += '</tbody></table></div>';
+    h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total · ' + ohRows.length + '</td><td colspan="4" style="font-weight:400;font-size:12px;color:var(--text-muted);">' + gbp(ohTot * 12) + ' a year</td>' + R(gbp(ohTot)) + '</tr></tbody></table></div>';
   }
   { const lm = (db.costs || []).filter(c => c.type === 'General' && (c.date || '').slice(0, 7) === lastM);
     if (lm.length) { const byC = {}; lm.forEach(c => { const k = c.category || 'Other general'; byC[k] = (byC[k] || 0) + finCostNet('General', parseFloat(c.amount) || 0, c); });
@@ -15892,6 +15908,7 @@ function fmRender() {
     if (big.length) {
       h += '<div style="margin-top:14px;font-weight:600;font-size:13px;">General purchases over £' + TARA_LIMIT.toLocaleString('en-GB') + ' this financial year</div>' + tbl(['Date', 'What', 'right:Amount', 'Tara']);
       big.forEach(c => { const i = db.costs.indexOf(c); h += '<tr><td>' + esc(c.date || '') + '</td><td>' + esc(c.supplier || c.description || '') + '</td>' + R(gbp(c.amount)) + '<td>' + (c.taraNotified ? '<span style="color:var(--success);">✓ told ' + esc(c.taraNotified) + '</span>' : '<a href="' + taraMailto(c) + '" onclick="taraMark(' + i + ')">📧 Email Tara</a>') + '</td></tr>'; });
+      h += '<tr style="font-weight:700;border-top:2px solid var(--border);background:rgba(0,0,0,.02);"><td>Total</td><td></td>' + R(gbp(big.reduce((t, c) => t + (Number(c.amount) || 0), 0))) + '<td></td></tr>';
       h += '</tbody></table></div>';
     } }
   h += end('tax');
