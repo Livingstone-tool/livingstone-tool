@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.14 -->
+<!-- Livingstone v5.15 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.14</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.15</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -7811,7 +7811,7 @@ function hsHTML(r, compact) {
   const trend = sc != null && old ? (sc > old.score ? '▲ up from ' : sc < old.score ? '▼ down from ' : '= same as ') + old.score + ' a month ago' : 'first reading — trend shows after a few weeks';
   let h = '<div class="card" style="margin-bottom:20px;"><div class="card-body" style="padding:18px 20px;">';
   h += '<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">'
-    + '<div class="hs-tile" tabindex="0" style="position:relative;width:92px;height:92px;border-radius:50%;border:8px solid ' + col + ';display:flex;align-items:center;justify-content:center;flex:none;cursor:help;"><div class="hs-tip" style="width:320px;">' + esc(hsTip('score')) + '</div><span style="font-size:30px;font-weight:800;color:' + col + ';">' + (sc == null ? '—' : sc) + '</span></div>'
+    + '<div class="hs-tile" tabindex="0" data-tip="' + esc(hsTip('score')) + '" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onfocus="hsTipShow(this)" onblur="hsTipHide()" style="width:92px;height:92px;border-radius:50%;border:8px solid ' + col + ';display:flex;align-items:center;justify-content:center;flex:none;cursor:help;"><span style="font-size:30px;font-weight:800;color:' + col + ';">' + (sc == null ? '—' : sc) + '</span></div>'
     + '<div style="flex:1;min-width:220px;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);">Business health</div>'
     + '<div style="font-size:22px;font-weight:700;color:' + col + ';margin:2px 0;">' + word + '</div>'
     + (r.held.length ? '<div style="font-size:13px;">Held back by: <strong>' + esc(r.held.join(', ')) + '</strong></div>' : (sc != null ? '<div style="font-size:13px;">Everything scored is green.</div>' : ''))
@@ -7823,16 +7823,30 @@ function hsHTML(r, compact) {
     h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;">';
     ['net', 'low', 'overdue', 'forward', 'margin', 'breakeven', 'pipeline', 'trust'].forEach(k => {
       const t = r.T[k], c = t.rag === 'info' ? 'var(--border)' : HS_COL[t.rag];
-      h += '<div class="hs-tile" tabindex="0" style="position:relative;border:1px solid var(--border);border-left:5px solid ' + c + ';border-radius:6px;padding:10px 12px;background:var(--white);cursor:help;"><div class="hs-tip">' + esc(hsTip(k)) + '</div>'
+      h += '<div class="hs-tile" tabindex="0" data-tip="' + esc(hsTip(k)) + '" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onfocus="hsTipShow(this)" onblur="hsTipHide()" style="border:1px solid var(--border);border-left:5px solid ' + c + ';border-radius:6px;padding:10px 12px;background:var(--white);cursor:help;">'
         + '<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">' + esc(t.label) + (HS_WEIGHTS[k] ? '' : ' <span style="font-weight:400;text-transform:none;">(not scored)</span>') + '</div>'
         + '<div style="font-size:20px;font-weight:700;margin:2px 0;">' + esc(t.value) + '</div><div style="font-size:12px;color:var(--text-muted);line-height:1.35;">' + esc(t.sub) + '</div></div>';
     });
     h += '</div>';
   }
   h += '</div></div>';
-  h += '<style>.hs-tip{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:400;width:280px;max-width:80vw;background:var(--slate-dark,#2b3440);color:#fff;font-size:12px;line-height:1.45;font-weight:400;text-transform:none;letter-spacing:0;padding:10px 12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);}.hs-tile:hover .hs-tip,.hs-tile:focus .hs-tip{display:block;}</style>';
   return h;
 }
+
+// Floating hover box (v5.15): lives on <body> so cards and page edges can't clip it; flips above when there's no room below
+function hsTipShow(el) {
+  let t = document.getElementById('hs-tipbox');
+  if (!t) { t = document.createElement('div'); t.id = 'hs-tipbox'; t.style.cssText = 'position:fixed;z-index:10000;max-width:300px;background:var(--slate-dark,#2b3440);color:#fff;font-size:12px;line-height:1.45;padding:10px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);pointer-events:none;display:none;'; document.body.appendChild(t); }
+  t.textContent = el.getAttribute('data-tip') || ''; t.style.display = 'block';
+  const r = el.getBoundingClientRect(), tw = Math.min(300, window.innerWidth - 16), th = t.offsetHeight;
+  t.style.width = tw + 'px';
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - tw - 8));
+  const below = r.bottom + 8 + th <= window.innerHeight;
+  t.style.left = left + 'px';
+  t.style.top = (below ? r.bottom + 8 : Math.max(8, r.top - t.offsetHeight - 8)) + 'px';
+}
+function hsTipHide() { const t = document.getElementById('hs-tipbox'); if (t) t.style.display = 'none'; }
+window.addEventListener('scroll', hsTipHide, true);
 
 // Render into a container; loads data the first time
 async function hsRender(elId, compact) {
