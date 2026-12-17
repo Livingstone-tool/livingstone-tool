@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.27 -->
+<!-- Livingstone v5.28 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.27</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.28</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -7852,7 +7852,8 @@ function hsCashInput(which, val) {
   if (active === 'page-meeting') handler = which === 'bank' ? "_mtg.bank=this.value;mtgAutoSaveCash();renderMeetingNow()" : "_mtg.cotBal=this.value;mtgAutoSaveCash();renderMeetingNow()";
   else if (active === 'page-finmeeting') handler = "fmSetNum('" + (which === 'bank' ? 'bank' : 'card') + "',this.value,true)";
   if (!handler) return null;
-  return '<span style="white-space:nowrap;">' + (which === 'card' ? '− ' : '') + '£ <input type="number" step="1" value="' + (val == null ? '' : Math.round(val * 100) / 100) + '" placeholder="enter" onchange="' + handler + '" onkeydown="if(event.key===\'Enter\')this.blur()" style="width:120px;padding:4px 8px;font-size:15px;font-weight:700;text-align:right;"></span>';
+  const typing = active === 'page-meeting' ? (which === 'bank' ? "_mtg.bank=this.value;mtgAutoSaveCash()" : "_mtg.cotBal=this.value;mtgAutoSaveCash()") : "fmSet('" + (which === 'bank' ? 'bank' : 'card') + "',fmNum(this.value))";
+  return '<span style="white-space:nowrap;">' + (which === 'card' ? '− ' : '') + '£ <input type="number" step="1" value="' + (val == null ? '' : Math.round(val * 100) / 100) + '" placeholder="enter" oninput="' + typing + '" onchange="' + handler + '" onkeydown="if(event.key===\'Enter\')this.blur()" style="width:120px;padding:4px 8px;font-size:15px;font-weight:700;text-align:right;"></span>';
 }
 // Change since the previous weekly meeting (weekly meeting only)
 function hsSinceLast(which) {
@@ -7870,7 +7871,7 @@ function hsCardPaySub() {
   if (active !== 'page-meeting' || typeof _mtg === 'undefined') return '';
   const due = mtgParse(_mtg.cotDue), t = new Date(); t.setHours(0, 0, 0, 0);
   const col = !due ? '' : due < t ? 'color:var(--danger);' : (due - t) <= 7 * 86400000 ? 'color:var(--warning);' : '';
-  return '<span style="display:inline-flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">next payment £ <input type="number" step="1" value="' + mtgEsc(_mtg.cotPay || '') + '" onchange="_mtg.cotPay=this.value;mtgAutoSaveCash();renderMeetingNow()" style="width:80px;padding:2px 6px;font-size:12px;"> due <input type="date" value="' + mtgEsc(_mtg.cotDue || '') + '" onchange="_mtg.cotDue=this.value;mtgAutoSaveCash();renderMeetingNow()" style="width:140px;padding:2px 6px;font-size:12px;' + col + '"></span>';
+  return '<span style="display:inline-flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">next payment £ <input type="number" step="1" value="' + mtgEsc(_mtg.cotPay || '') + '" oninput="_mtg.cotPay=this.value;mtgAutoSaveCash()" onchange="_mtg.cotPay=this.value;mtgAutoSaveCash();renderMeetingNow()" style="width:80px;padding:2px 6px;font-size:12px;"> due <input type="date" value="' + mtgEsc(_mtg.cotDue || '') + '" onchange="_mtg.cotDue=this.value;mtgAutoSaveCash();renderMeetingNow()" style="width:140px;padding:2px 6px;font-size:12px;' + col + '"></span>';
 }
 // Money tiles (v5.22): every £ of confirmed work sits in exactly one tile, all ex VAT.
 // Invoiced = marked Sent (drafts don't count). Tiles total + already paid = total confirmed work.
@@ -15513,9 +15514,26 @@ function mtgOpenEmail() {
 let _mtgCashT = null;
 function mtgAutoSaveCash() {
   clearTimeout(_mtgCashT);
-  _mtgCashT = setTimeout(() => mtgSave(true), 600);
+  _mtgCashT = setTimeout(() => { _mtgCashT = null; mtgSave(true); }, 600);
+  mtgSavedTag('saving…');
 }
-async function mtgSave(quiet) {
+function mtgSavedTag(txt, bad) {
+  let t = document.getElementById('mtg-cash-saved');
+  const host = document.querySelector('#hs-mtg');
+  if (!t && host) { t = document.createElement('div'); t.id = 'mtg-cash-saved'; t.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9999;padding:6px 12px;border-radius:14px;font-size:12px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.15);'; document.body.appendChild(t); }
+  if (!t) return;
+  t.style.background = bad ? 'var(--danger,#c0392b)' : txt === 'saving…' ? '#f4f1eb' : 'var(--success,#2d7d4e)';
+  t.style.color = bad ? '#fff' : txt === 'saving…' ? '#333' : '#fff';
+  t.textContent = txt; t.style.display = '';
+  clearTimeout(t._h); if (!bad && txt !== 'saving…') t._h = setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+// v5.28: if the page is refreshed or closed before the save fires, send it anyway
+window.addEventListener('pagehide', () => {
+  if (!_mtgCashT) return;
+  clearTimeout(_mtgCashT); _mtgCashT = null;
+  try { const pl = mtgSavePayload(); fetch(SUPABASE_URL + '/rest/v1/meetings?on_conflict=meeting_date', { method: 'POST', keepalive: true, headers: { ...supa.headers, 'Prefer': 'return=minimal,resolution=merge-duplicates' }, body: JSON.stringify(pl) }); } catch(e) {}
+});
+function mtgSavePayload() {
   const c = mtgCompute();
   const bank = parseFloat(_mtg.bank);
   const payload = {
@@ -15535,15 +15553,20 @@ async function mtgSave(quiet) {
       uninvoiced: Math.round(c.uninvoiced.total)
     }
   };
+  return payload;
+}
+async function mtgSave(quiet) {
+  const payload = mtgSavePayload();
   try {
     await supa.upsert('meetings?on_conflict=meeting_date', payload);
+    if (quiet) mtgSavedTag('✓ Saved');
     if (payload.bank_balance != null && (!_finMtg || (payload.meeting_date || '') >= (_finMtg.meeting_date || ''))) _finMtg = Object.assign({}, payload);   // v5.14: dashboard scorecard uses the newest saved figures straight away
     if (quiet) { const hi = (_mtg.history || []).findIndex(x => x.meeting_date === payload.meeting_date); if (hi >= 0) Object.assign(_mtg.history[hi], payload); return; }
     await mtgLoadHistory();
     renderMeetingNow();
     alert('Meeting saved.');
   } catch(e) {
-    if (quiet) { if (!_mtg._autoSaveWarned) { _mtg._autoSaveWarned = true; alert('Couldn\'t save the bank and card figures — check your connection.'); } return; }
+    if (quiet) { console.warn('Cash autosave failed', e); mtgSavedTag('✗ Not saved — ' + String(e && e.message || e).slice(0, 80), true); if (!_mtg._autoSaveWarned) { _mtg._autoSaveWarned = true; alert('Couldn\'t save the bank and card figures:\n\n' + String(e && e.message || e).slice(0, 300)); } return; }
     alert('Meeting not saved. If this is the first time, run the SQL setup for the meetings table in Supabase.');
   }
 }
