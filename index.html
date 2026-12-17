@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.21 -->
+<!-- Livingstone v5.22 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.21</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.22</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -7829,24 +7829,42 @@ function hsCardPaySub() {
   const col = !due ? '' : due < t ? 'color:var(--danger);' : (due - t) <= 7 * 86400000 ? 'color:var(--warning);' : '';
   return '<span style="display:inline-flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap;">next payment £ <input type="number" step="1" value="' + mtgEsc(_mtg.cotPay || '') + '" onchange="_mtg.cotPay=this.value;renderMeetingNow()" style="width:80px;padding:2px 6px;font-size:12px;"> due <input type="date" value="' + mtgEsc(_mtg.cotDue || '') + '" onchange="_mtg.cotDue=this.value;renderMeetingNow()" style="width:140px;padding:2px 6px;font-size:12px;' + col + '"></span>';
 }
-// Money tiles (v5.20): invoiced not paid · completed not invoiced · in progress
-function hsMoneyTiles() {
+// Money tiles (v5.22): every £ of confirmed work sits in exactly one tile, all ex VAT.
+// Invoiced = marked Sent (drafts don't count). Tiles total + already paid = total confirmed work.
+function hsMoneyTiles(st) {
   const g = finGBP, esc = mtgEsc, t = new Date(); t.setHours(0, 0, 0, 0);
-  const sent = finReceivables().invoices, od = sent.filter(i => { const d = mtgInvoiceDue(i); return d && d < t; });
-  const odT = od.reduce((s, i) => s + (i.total || 0), 0), allT = sent.reduce((s, i) => s + (i.total || 0), 0);
-  const next = sent.filter(i => { const d = mtgInvoiceDue(i); return d && d >= t; }).sort((a, b) => mtgInvoiceDue(a) - mtgInvoiceDue(b))[0];
-  const fj = st => db.jobs.filter(j => st.includes(j.status)).map(j => finJob(j.ref)).filter(f => f.quote);
-  const comp = fj(['Completed - Not Paid']).filter(f => f.leftNet > 0.5), compT = comp.reduce((s, f) => s + f.leftNet, 0), compDraft = comp.reduce((s, f) => s + f.draftNet, 0);
-  const prog = fj(['In Progress', 'Snagging']), progT = prog.reduce((s, f) => s + f.leftNet, 0), progQ = prog.reduce((s, f) => s + f.contractNet, 0);
-  const conf = fj(['Confirmed']), confT = conf.reduce((s, f) => s + f.leftNet, 0);
-  const tile = (label, val, sub, col, tip) => '<div class="hs-tile" tabindex="0" data-tip="' + esc(tip) + '" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" style="border:1px solid var(--border);border-left:5px solid ' + col + ';border-radius:6px;padding:10px 12px;background:var(--white);cursor:help;"><div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">' + label + '</div><div style="font-size:20px;font-weight:700;margin:2px 0;">' + val + '</div><div style="font-size:12px;color:var(--text-muted);line-height:1.4;">' + sub + '</div></div>';
-  let h = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0 14px;">';
-  h += tile('Invoiced, not paid', g(allT), sent.length ? g(allT - odT) + ' coming due' + (next ? ' (next ' + mtgShort(mtgInvoiceDue(next)) + ')' : '') + ' · <span style="color:' + (odT ? 'var(--danger)' : 'inherit') + ';' + (odT ? 'font-weight:600;' : '') + '">' + g(odT) + ' overdue</span>' : 'nothing outstanding', odT ? HS_COL.red : 'var(--border)', 'Invoices sent and not yet paid, including VAT (what the client will pay). Coming due = not yet past the due date; overdue = past it.');
-  h += tile('Completed, not invoiced', g(compT), comp.length ? comp.length + ' job' + (comp.length === 1 ? '' : 's') + ' · ex VAT' + (compDraft ? ' · ' + g(compDraft) + ' already in draft invoices' : '') : 'nothing waiting', compT ? HS_COL.amber : 'var(--border)', 'Jobs marked Completed – Not Paid that still have money left to invoice (quote ex VAT minus invoices sent). This should be zero — finished work should be invoiced straight away.');
-  h += tile('In progress', g(progT), prog.length + ' job' + (prog.length === 1 ? '' : 's') + ' (incl. snagging) still to invoice, of ' + g(progQ) + ' quoted · ex VAT' + (conf.length ? '<br>+ ' + g(confT) + ' confirmed, not started (' + conf.length + ')' : ''), 'var(--border)', 'Money still to invoice on jobs In Progress or Snagging (quote ex VAT minus invoices sent). Confirmed jobs that haven\'t started are shown underneath.');
+  const B = { inv: 0, comp: 0, prog: 0, ns: 0, paid: 0, over: 0 }, N = { inv: 0, comp: 0, prog: 0, ns: 0 };
+  let invOverdue = 0, compDraft = 0, progDraft = 0;
+  st.rows.forEach(r => {
+    const f = r.f, sentUnpaid = Math.max(0, f.billedNet - f.paidNet);
+    B.inv += sentUnpaid; if (sentUnpaid > 0.5) N.inv++;
+    B.paid += f.paidNet;
+    B.over += Math.max(0, f.billedNet - f.contractNet);
+    const k = r.j.status === 'Completed - Not Paid' ? 'comp' : r.j.status === 'Confirmed' ? 'ns' : 'prog';
+    B[k] += f.leftNet; if (f.leftNet > 0.5) N[k]++;
+    if (k === 'comp') compDraft += Math.min(f.draftNet, f.leftNet); if (k === 'prog') progDraft += Math.min(f.draftNet, f.leftNet);
+  });
+  // overdue part of the sent invoices on live jobs (ex VAT)
+  const liveRefs = st.rows.map(r => r.j.ref);
+  finReceivables().invoices.forEach(inv => { const d = mtgInvoiceDue(inv); if (!d || d >= t) return;
+    (inv.lines || []).forEach(l => { if (liveRefs.some(rf => finSameJob(rf, l.jobRef))) invOverdue += finLineNet(inv, l); }); });
+  const total = B.inv + B.comp + B.prog + B.ns;
+  const otherUnpaid = Math.max(0, st.unpaid - B.inv);   // unpaid invoices on jobs that aren't live any more
+  const tile = (label, val, sub, col, tip, strong) => '<div class="hs-tile" tabindex="0" data-tip="' + esc(tip) + '" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" style="border:1px solid ' + (strong ? 'var(--text)' : 'var(--border)') + ';border-left:5px solid ' + col + ';border-radius:6px;padding:10px 12px;background:' + (strong ? 'var(--cream,#F4F1EB)' : 'var(--white)') + ';cursor:help;"><div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">' + label + '</div><div style="font-size:20px;font-weight:' + (strong ? 800 : 700) + ';margin:2px 0;">' + g(val) + '</div><div style="font-size:12px;color:var(--text-muted);line-height:1.4;">' + sub + '</div></div>';
+  const jobs = n => n + ' job' + (n === 1 ? '' : 's');
+  let h = '<div style="display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:10px;margin:16px 0 6px;" class="hs-money">';
+  h += tile('Invoiced, not paid', B.inv, B.inv > 0.5 ? g(B.inv - invOverdue) + ' coming due · <span style="color:' + (invOverdue > 0.5 ? 'var(--danger);font-weight:600' : 'inherit') + ';">' + g(invOverdue) + ' overdue</span>' : 'no sent invoices unpaid', invOverdue > 0.5 ? HS_COL.red : 'var(--border)', 'Invoices marked Sent and not yet paid, on live jobs. Ex VAT so the tiles add up — the client pays 20% more. Drafts don\'t count until they\'re marked sent.');
+  h += tile('Completed, not invoiced', B.comp, B.comp > 0.5 ? jobs(N.comp) + (compDraft > 0.5 ? ' · ' + g(compDraft) + ' in unsent drafts' : '') : 'nothing waiting', B.comp > 0.5 ? HS_COL.amber : 'var(--border)', 'Jobs marked Completed – Not Paid: quote minus invoices sent. Finished work — invoice it now.');
+  h += tile('In progress', B.prog, jobs(N.prog) + ' (incl. snagging)' + (progDraft > 0.5 ? ' · ' + g(progDraft) + ' in unsent drafts' : ''), 'var(--border)', 'Jobs In Progress or Snagging: quote minus invoices sent.');
+  h += tile('Not started', B.ns, jobs(N.ns) + ' confirmed', 'var(--border)', 'Confirmed jobs that haven\'t started: quote minus invoices sent (e.g. less any deposit invoiced).');
+  h += tile('Total still to come', total, 'ex VAT', 'var(--text)', 'All four tiles added together: money from confirmed work not yet received.', true);
   h += '</div>';
+  h += '<div style="font-size:12px;color:var(--text-muted);text-align:right;margin-bottom:4px;">' + g(total) + ' still to come + ' + g(B.paid) + ' already paid' + (B.over > 0.5 ? ' − ' + g(B.over) + ' invoiced over quote' : '') + ' = <strong>' + g(st.confirmed) + ' total confirmed work</strong> (' + jobs(st.rows.length) + ', ex VAT)'
+    + (otherUnpaid > 0.5 ? '<br><span style="color:var(--warning);">+ ' + g(otherUnpaid) + ' unpaid on jobs that aren\'t live any more — included in "still to come in" above</span>' : '') + '</div>';
+  h += '<style>@media (max-width:900px){.hs-money{grid-template-columns:repeat(2,1fr)!important;}}</style>';
   return h;
 }
+
 function hsStandHTML(st) {
   const g = finGBP, esc = mtgEsc;
   const line = (label, v, sign, sub, inputHtml) => inputHtml ? '<tr><td style="padding:5px 0;">' + label + (sub ? '<div style="font-size:11px;color:var(--text-muted);">' + sub + '</div>' : '') + '</td><td style="text-align:right;padding:3px 0;">' + inputHtml + '</td></tr>' : '<tr><td style="padding:5px 0;">' + label + (sub ? '<div style="font-size:11px;color:var(--text-muted);">' + sub + '</div>' : '') + '</td><td style="text-align:right;padding:5px 0;white-space:nowrap;font-weight:600;">' + (v == null ? '—' : (sign || '') + g(Math.abs(v))) + '</td></tr>';
@@ -7854,18 +7872,16 @@ function hsStandHTML(st) {
   let h = '<div class="card" style="margin-bottom:16px;"><div class="card-body" style="padding:18px 20px;">';
   h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;"><div class="hs-tile" tabindex="0" data-tip="' + esc(hsTip('stand')) + '" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" style="cursor:help;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);">Where we stand ⓘ</div>'
     + '<div style="font-size:12px;color:var(--text-muted);">assumes 20% profit on every job · set % done on the jobs list</div></div>';
-  h += hsMoneyTiles();
-  h += '<div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(220px,300px);gap:24px;align-items:center;margin-top:8px;">';
+  h += '<div style="margin-top:8px;">';
   h += '<table style="width:100%;font-size:14px;border-collapse:collapse;">'
     + line('Cash (Virgin Money)', st.bank, '', hsSinceLast('bank'), hsCashInput('bank', st.bank))
     + line('Owed on the card (Capital on Tap)', st.bank == null ? null : st.card, '− ', [hsSinceLast('card'), hsCardPaySub()].filter(Boolean).join('<br>'), hsCashInput('card', st.cardRaw))
     + line('Still to come in', st.toInvoice + st.unpaid, '+ ', g(st.toInvoice) + ' confirmed work not invoiced · ' + g(st.unpaid) + ' unpaid invoices · ex VAT')
     + line('Costs still to come on live jobs', st.costs, '− ', 'quote × 80% × share not yet done')
     + '<tr style="border-top:2px solid var(--text);"><td style="padding:8px 0;font-weight:700;">Where we\'ll be when current jobs are done</td><td style="text-align:right;padding:8px 0;font-size:20px;font-weight:800;color:' + (st.end == null ? 'inherit' : st.end < 0 ? 'var(--danger)' : 'var(--success)') + ';">' + (st.end == null ? '—' : (st.end < 0 ? '−' : '') + g(Math.abs(st.end))) + '</td></tr></table>';
-  h += '<div style="background:var(--cream,#F4F1EB);border-radius:8px;padding:14px 16px;">'
-    + '<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">Total confirmed work</div><div style="font-size:24px;font-weight:800;margin:2px 0;">' + g(st.confirmed) + '</div><div style="font-size:12px;color:var(--text-muted);">' + st.rows.length + ' confirmed &amp; live job' + (st.rows.length === 1 ? '' : 's') + ' · ex VAT · ' + g(st.toInvoice) + ' of it still to invoice</div>'
-    + (st.fixed ? '<div style="font-size:12px;margin-top:8px;color:var(--text-muted);">"Where we\'ll be" is before overheads — fixed costs run at about ' + g(st.fixed) + ' a month.</div>' : '<div style="font-size:12px;margin-top:8px;color:var(--warning);">"Where we\'ll be" is before overheads — add fixed costs to see the monthly drain.</div>')
-    + '</div></div>';
+  h += '</div>';
+  h += '<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">' + (st.fixed ? '"Where we\'ll be" is before overheads — fixed costs run at about ' + g(st.fixed) + ' a month.' : '<span style="color:var(--warning);">"Where we\'ll be" is before overheads — add fixed costs to see the monthly drain.</span>') + '</div>';
+  h += hsMoneyTiles(st);
   if (st.bank == null && !hsCashInput('bank', null)) h += '<div style="font-size:12px;color:var(--warning);margin-top:6px;">Enter the bank and card balances in the weekly meeting to complete this.</div>';
   if (over.length) h += '<div style="font-size:12px;color:var(--danger);margin-top:8px;">⚠ Running over: ' + over.map(r => esc(r.j.name || r.j.ref) + ' (' + r.p.pct + '% done, ' + g(r.logged) + ' spent vs ' + g(r.expSoFar) + ' expected by now)').join(' · ') + '</div>';
   if (unset.length) h += '<div style="font-size:12px;color:var(--warning);margin-top:6px;">% done not set on: ' + unset.map(r => esc(r.j.name || r.j.ref)).join(', ') + ' — counted as 0% done, so costs still to come may be overstated.</div>';
