@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.20 -->
+<!-- Livingstone v5.21 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.20</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.21</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -14866,7 +14866,24 @@ function renderMeetingNow() {
     ['To Do','In Progress','Completed','Blocked'].map(s => '<option' + (s === cur ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>';
   const dueCell = (d, onchange, done) => { const od = !done && d && d < c.today; return '<input type="date" value="' + (d ? mtgISO(d) : '') + '" onchange="' + onchange + '" style="width:auto;padding:4px 8px;font-size:12px;' + (od ? 'color:var(--danger);font-weight:600;border-color:var(--danger);' : '') + '">'; };
   const byDue = (a, b) => (a.due ? a.due.getTime() : 9e15) - (b.due ? b.due.getTime() : 9e15);
-  const splitSoon = rows => [rows.filter(r => !r.due || r.due <= c.horizon), rows.filter(r => r.due && r.due > c.horizon)];
+  // v5.21: keep rows where they are during a meeting — changing a due date (or status) doesn't reshuffle the list.
+  // Order is fixed when a section first shows and resets when you change meeting date or reload the page.
+  _mtg.order = _mtg.order || {}; _mtg.soon = _mtg.soon || {};
+  const stable = (sec, rows, key) => {
+    const prev = _mtg.order[sec];
+    if (prev) { const idx = new Map(prev.map((k, i) => [k, i])); rows = rows.map((r, i) => ({ r, o: idx.has(key(r)) ? idx.get(key(r)) : 1e6 + i })).sort((a, b) => a.o - b.o).map(x => x.r); }
+    _mtg.order[sec] = rows.map(key);
+    return rows;
+  };
+  const splitSoonRaw = rows => [rows.filter(r => !r.due || r.due <= c.horizon), rows.filter(r => r.due && r.due > c.horizon)];
+  const splitStable = (sec, rows, key) => {   // something already showing stays showing even if its new due date is further out
+    const was = _mtg.soon[sec];
+    const soon = rows.filter(r => !r.due || r.due <= c.horizon || (was && was.has(key(r))));
+    const later = rows.filter(r => !soon.includes(r));
+    _mtg.soon[sec] = new Set((was ? [...was] : []).concat(soon.map(key)));
+    return [soon, later];
+  };
+  const splitSoon = splitSoonRaw;
   const subSummary = soon => soon.filter(r => r.due && r.due < c.today).length + ' overdue · ' + soon.length + ' due by next Friday';
   const laterBtn = (key, n) => n ? '<div style="padding:10px 20px;"><button class="btn btn-sm btn-secondary" onclick="_mtg.' + key + '=!_mtg.' + key + ';renderMeetingNow();">' + (_mtg[key] ? 'Hide' : 'Show') + ' ' + n + ' due later</button></div>' : '';
 
@@ -14893,8 +14910,8 @@ function renderMeetingNow() {
   const doneLast = (a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0);
 
   // 1a. Business actions
-  const bizRows = (db.actionsQ1 || []).map((a, i) => ({ a, i, due: due(a.due), done: a.status === 'Completed' })).filter(x => !x.done || _mtg.doneObjs.has(x.a)).sort(byDue).sort(doneLast);
-  const [bizSoon, bizLater] = splitSoon(bizRows);
+  const bizRows = stable('biz', (db.actionsQ1 || []).map((a, i) => ({ a, i, due: due(a.due), done: a.status === 'Completed' })).filter(x => !x.done || _mtg.doneObjs.has(x.a)).sort(byDue).sort(doneLast), x => x.a);
+  const [bizSoon, bizLater] = splitStable('biz', bizRows, x => x.a);
   h += mtgSectionStart('Business actions', '', subSummary(bizSoon.filter(x => !x.done)) + (bizRows.some(x => x.done) ? ' · ' + bizRows.filter(x => x.done).length + ' done this meeting' : ''));
   h += '<div class="table-wrap"><table><thead><tr><th>Action</th><th>Who</th><th>Due</th><th>Status</th><th style="width:30%;">Notes</th><th></th></tr></thead><tbody>';
   const bizShown = _mtg.showLaterBiz ? bizRows : bizSoon;
@@ -14903,8 +14920,8 @@ function renderMeetingNow() {
   h += '</tbody></table></div>' + laterBtn('showLaterBiz', bizLater.length) + addForm('biz') + '</div></div>';
 
   // 1b. Job actions
-  const jobRows = _mtg.todos.map(t => ({ t, due: due(t.due), done: !!t.done })).sort(byDue).sort(doneLast);
-  const [jobSoon, jobLater] = splitSoon(jobRows);
+  const jobRows = stable('job', _mtg.todos.map(t => ({ t, due: due(t.due), done: !!t.done })).sort(byDue).sort(doneLast), x => x.t.id || x.t);
+  const [jobSoon, jobLater] = splitStable('job', jobRows, x => x.t.id || x.t);
   h += mtgSectionStart('Job actions', '', subSummary(jobSoon.filter(x => !x.done)) + (jobRows.some(x => x.done) ? ' · ' + jobRows.filter(x => x.done).length + ' done this meeting' : ''));
   h += '<div class="table-wrap"><table><thead><tr><th>Action</th><th>Job</th><th>Who</th><th>Due</th><th>Status</th><th style="width:28%;">Notes</th><th></th></tr></thead><tbody>';
   const jobShown = _mtg.showLaterJob ? jobRows : jobSoon;
@@ -14917,7 +14934,7 @@ function renderMeetingNow() {
   h += '</tbody></table></div>' + laterBtn('showLaterJob', jobLater.length) + addForm('job') + '</div></div>';
 
   // 1b2. Quotes to be completed
-  const qtRows = _qt.rows.map(r => ({ r, due: due(r.due), done: r.status === 'Sent' })).sort(byDue).sort(doneLast);
+  const qtRows = stable('qt', _qt.rows.map(r => ({ r, due: due(r.due), done: r.status === 'Sent' })).sort(byDue).sort(doneLast), x => x.r.id || x.r);
   h += mtgSectionStart('Quotes to be completed', '', _qt.missing ? '<span style="color:var(--warning);">Run the v4.74 SQL in Supabase to set this list up</span>' : (qtRows.filter(x => !x.done && x.due && x.due < c.today).length + ' overdue · ' + qtRows.filter(x => !x.done).length + ' to do' + (qtRows.some(x => x.done) ? ' · ' + qtRows.filter(x => x.done).length + ' sent this meeting' : '')));
   h += '<div class="table-wrap"><table><thead><tr><th>Quote</th><th>Who</th><th>Due by</th><th>Status</th><th style="width:28%;">Notes</th><th></th></tr></thead><tbody>';
   if (!qtRows.length) h += '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;padding:16px;">No quotes waiting.</td></tr>';
@@ -14940,7 +14957,7 @@ function renderMeetingNow() {
 
   // 1c. Long-term goals
   const pRank = { High: 0, Medium: 1, Low: 2 };
-  const goals = (db.actionsLT || []).map((a, i) => ({ a, i, done: a.status === 'Completed' })).filter(x => !x.done || _mtg.doneObjs.has(x.a)).sort((x, y) => (pRank[x.a.priority] ?? 1) - (pRank[y.a.priority] ?? 1)).sort(doneLast);
+  const goals = stable('goals', (db.actionsLT || []).map((a, i) => ({ a, i, done: a.status === 'Completed' })).filter(x => !x.done || _mtg.doneObjs.has(x.a)).sort((x, y) => (pRank[x.a.priority] ?? 1) - (pRank[y.a.priority] ?? 1)).sort(doneLast), x => x.a);
   h += mtgSectionStart('Strategic goals', '', goals.filter(x => !x.done).length + ' open' + (goals.some(x => x.done) ? ' · ' + goals.filter(x => x.done).length + ' done this meeting' : ''));
   h += '<div class="table-wrap"><table><thead><tr><th style="width:38%;">Goal</th><th>Who</th><th>Priority</th><th>Status</th><th style="width:24%;">Notes</th><th></th></tr></thead><tbody>';
   if (!goals.length) h += '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;padding:16px;">No open goals.</td></tr>';
@@ -15096,6 +15113,7 @@ function mtgStat(label, value, sub, col) {
 // ── Write-backs ────────────────────────────────────────────
 function mtgSetDate(v) {
   if (!v) return;
+  _mtg.order = {}; _mtg.soon = {};
   _mtg.date = v; _mtg.bank = ''; _mtg.cotBal = ''; _mtg.cotPay = ''; _mtg.cotDue = ''; _mtg.decisions = ''; _mtg.added = []; _mtg.doneObjs = new Set(); _mtg.todos = _mtg.todos.filter(t => !t.done);
   mtgLoadHistory().then(renderMeetingNow);
   window.scrollTo(0, 0);
