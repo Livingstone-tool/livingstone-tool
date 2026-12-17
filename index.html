@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.12 -->
+<!-- Livingstone v5.13 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.12</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.13</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -703,6 +703,7 @@ window.onerror=function(m,s,l,c,e){
 
   <!-- DASHBOARD PAGE -->
   <div id="page-dashboard" class="page active content">
+    <div id="hs-dash" data-hs="full"></div>
     <div class="grid-4" style="margin-bottom:24px;">
       <div class="stat-card">
         <div class="stat-label">Pipeline (enquiries &amp; quotes)</div>
@@ -3424,6 +3425,7 @@ function renderBrainCards() {
 }
 
 function renderDashboard() {
+  if (typeof hsRender === 'function') setTimeout(() => hsRender('hs-dash', false), 0);
   const set = (id, v) => { const el = document.getElementById(id); if(el) el.textContent = v; };
   const activeStatuses = ['Initial Enquiry','Preparing Quote','Quoted','Confirmed','In Progress','On Hold','Snagging','Completed - Not Paid'];
   const activeJobs = db.jobs.filter(j => activeStatuses.includes(j.status));
@@ -7656,6 +7658,176 @@ async function dlDelete(id) {
   if (!confirm('Delete this loan entry (' + r.kind + ', ' + finGBP(Math.abs(r.amount)) + ')?')) return;
   _dl.rows = _dl.rows.filter(x => x !== r); dlSaveLocal(); pxRenderNow();
   if (r.id && !String(r.id).startsWith('local_')) { try { await supa.delete('director_loans', r.id); } catch(e) {} }
+}
+
+// ============================================================
+// BUSINESS HEALTH SCORECARD (v5.13) — one score out of 100 plus eight tiles, shown on the
+// Dashboard and at the top of both meetings. Settings (cash buffer, target margin) are shared
+// via app_settings; a snapshot is saved each week (health_snapshots) for the trend.
+// Scoring: green 100 / amber 50 / red 0, weighted; tiles without data are left out and the
+// rest re-weighted. If the cash low point is red the score is capped at 40.
+// Data trust and pipeline are shown but not scored.
+// ============================================================
+let _hs = { settings: { buffer: 10000, margin: 25 }, loaded: false, snaps: [], missing: false, last: null };
+const HS_WEIGHTS = { low: 25, net: 15, forward: 20, margin: 15, breakeven: 15, overdue: 10 };
+const HS_COL = { green: 'var(--success,#2d7d4e)', amber: '#d18f00', red: 'var(--danger,#c0392b)', na: 'var(--text-muted,#888)' };
+
+async function hsLoad() {
+  try {
+    const rows = await supa.get('app_settings', 'key=in.(health_buffer,health_margin)');
+    (rows || []).forEach(r => { if (r.key === 'health_buffer') _hs.settings.buffer = parseFloat(r.value) || 10000; if (r.key === 'health_margin') _hs.settings.margin = parseFloat(r.value) || 25; });
+    _hs.snaps = await supa.get('health_snapshots', 'order=week.desc&limit=26') || [];
+    _hs.missing = false;
+  } catch(e) { _hs.missing = true; }
+  await Promise.all([loadInvoicesFromSupabase().catch(() => {}), ohLoad().catch(() => {}), finLoadLatestMeeting().catch(() => {})]);
+  try { const f = await supa.get('finance_meetings', 'order=meeting_date.desc&limit=1'); const d = f && f[0] ? (typeof f[0].data === 'string' ? JSON.parse(f[0].data) : f[0].data) : null; _hs.out = (d && d.out) || []; } catch(e) { _hs.out = []; }
+  _hs.loaded = true;
+}
+
+function hsMonthlyFixed() {
+  const ym = new Date().toISOString().slice(0, 7);
+  return (_oh.rows || []).filter(r => r.kind !== 'One-off' && (!r.end_month || r.end_month.slice(0, 7) >= ym) && (!r.start_month || r.start_month.slice(0, 7) <= ym))
+    .reduce((s, r) => s + (parseFloat(r.amount) || 0) / (OH_FREQ[r.kind || 'Monthly'] || 1), 0);
+}
+
+// 12-week cash low point — same rules as the Finance Meeting outlook
+function hsLowPoint(net) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const mon = mtgAddDays(today, -((today.getDay() + 6) % 7));
+  const end = mtgAddDays(mon, 12 * 7 - 1);
+  const flows = [];
+  finReceivables().invoices.forEach(inv => { let d = mtgInvoiceDue(inv); if (!d || d < mon) d = mon; flows.push([d, inv.total || 0]); });
+  db.jobs.filter(j => FIN_LIVE.includes(j.status)).forEach(j => { const f = finJob(j.ref); if (!(f.leftNet > 0.5)) return; const e = mtgParse(j.endDate); if (!e) return; flows.push([mtgAddDays(e, 14), f.leftNet * (f.basis === 'none' ? 1 : 1.2)]); });
+  (_oh.rows || []).forEach(r => { const a = parseFloat(r.amount) || 0; if (a) ohDueDates(r, today, end).forEach(d => flows.push([d, -a])); });
+  (_hs.out || []).forEach(o => { const d = mtgParse(o.date); if (d && d >= today && o.amount) flows.push([d, -o.amount]); });
+  let bal = net, low = { v: net, w: mon };
+  for (let i = 0; i < 12; i++) {
+    const ws = mtgAddDays(mon, i * 7), we = mtgAddDays(ws, 7);
+    flows.forEach(([d, a]) => { if (d >= ws && d < we) bal += a; });
+    if (bal < low.v) low = { v: bal, w: ws };
+  }
+  return low;
+}
+
+function hsCompute() {
+  const S = _hs.settings, buf = S.buffer, target = S.margin, gbp = finGBP;
+  const T = {};
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  // Net cash
+  const m = _finMtg, sn = (m && m.snapshot) || {};
+  const bank = m && m.bank_balance != null ? parseFloat(m.bank_balance) : null;
+  const card = sn.cotBalance != null ? parseFloat(sn.cotBalance) : 0;
+  const net = bank == null ? null : bank - card;
+  T.net = net == null ? { label: 'Net cash', value: '—', sub: 'Enter the bank balance in the weekly meeting', rag: 'na' }
+    : { label: 'Net cash', value: gbp(net), sub: 'bank ' + gbp(bank) + ' − card ' + gbp(card) + (m.meeting_date ? ' · ' + mtgShort(mtgParse(m.meeting_date)) : ''), rag: net >= buf ? 'green' : net >= buf / 2 ? 'amber' : 'red', raw: net };
+  // Cash low point
+  if (net == null) T.low = { label: 'Cash low point', value: '—', sub: 'needs the bank balance', rag: 'na' };
+  else { const lp = hsLowPoint(net); T.low = { label: 'Cash low point (12 wks)', value: gbp(lp.v), sub: 'week of ' + mtgShort(lp.w), rag: lp.v >= buf ? 'green' : lp.v >= 0 ? 'amber' : 'red', raw: lp.v }; }
+  // Overdue
+  const sent = finReceivables().invoices, od = sent.filter(i => { const d = mtgInvoiceDue(i); return d && d < today; });
+  const oldest = od.reduce((mx, i) => Math.max(mx, Math.round((today - mtgInvoiceDue(i)) / 86400000)), 0);
+  const odT = od.reduce((s, i) => s + (i.total || 0), 0);
+  T.overdue = { label: 'Overdue', value: od.length ? gbp(odT) : 'None', sub: od.length ? od.length + ' invoice' + (od.length === 1 ? '' : 's') + ' · oldest ' + oldest + ' days late' : 'of ' + gbp(sent.reduce((s, i) => s + (i.total || 0), 0)) + ' owed', rag: !od.length ? 'green' : oldest <= 30 ? 'amber' : 'red', raw: odT };
+  // Forward work
+  const fixed = hsMonthlyFixed(), un = finUninvoiced();
+  T.forward = !fixed ? { label: 'Forward work', value: gbp(un.total), sub: 'won, not yet invoiced · add fixed costs to see months of cover', rag: 'na' }
+    : (() => { const mo = un.total / fixed; return { label: 'Forward work', value: mo.toFixed(1) + ' months', sub: gbp(un.total) + ' won, not yet invoiced', rag: mo >= 3 ? 'green' : mo >= 1 ? 'amber' : 'red', raw: mo }; })();
+  // Margin + break-even: last 3 full months
+  const ms = []; for (let k = 3; k >= 1; k--) { const d = new Date(today.getFullYear(), today.getMonth() - k, 1); ms.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+  const p = finPnl(ms[0] + '-01', ms[2] + '-01');
+  const sum = o => ms.reduce((s, k) => s + (o[k] || 0), 0);
+  const rev = sum(p.revenue), cos = sum(p.labour) + sum(p.materials) + sum(p.other), gm = rev ? (rev - cos) / rev * 100 : null;
+  const mLabel = new Date(ms[0] + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'short' }) + '–' + new Date(ms[2] + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'short' });
+  T.margin = gm == null ? { label: 'Gross margin', value: '—', sub: 'no sales invoiced ' + mLabel, rag: 'na' }
+    : { label: 'Gross margin', value: Math.round(gm) + '%', sub: mLabel + ' · target ' + target + '%', rag: gm >= target ? 'green' : gm >= target - 5 ? 'amber' : 'red', raw: gm };
+  const useM = (gm != null && gm > 0 ? gm : target) / 100, be = fixed && useM > 0 ? fixed / useM : null, avg = rev / 3;
+  T.breakeven = !be ? { label: 'Break-even', value: '—', sub: 'add fixed costs to work this out', rag: 'na' }
+    : { label: 'Sales vs break-even', value: gbp(avg) + ' / mo', sub: 'need ' + gbp(be) + ' a month to cover fixed costs', rag: avg >= be ? 'green' : avg >= be * 0.8 ? 'amber' : 'red', raw: avg - be };
+  // Pipeline (not scored)
+  const pipe = finPipeline(), conv = finConversion();
+  T.pipeline = { label: 'Pipeline', value: gbp(pipe.value), sub: pipe.jobs.length + ' quoting/quoted' + (conv && conv.rate != null ? ' · win rate ' + Math.round(conv.rate) + '%' : ''), rag: 'info' };
+  // Data trust (not scored)
+  const liveRun = db.jobs.filter(j => ['In Progress', 'Snagging', 'Completed - Not Paid'].includes(j.status));
+  const noCost = liveRun.filter(j => !finJobCosts(j.ref).entries), noEnd = db.jobs.filter(j => FIN_LIVE.includes(j.status) && !j.endDate), noDay = (_oh.rows || []).filter(r => !parseInt(r.pay_day));
+  const issues = noCost.length + noEnd.length + noDay.length + (fixed ? 0 : 1);
+  const bits = []; if (noCost.length) bits.push(noCost.length + ' live job' + (noCost.length === 1 ? '' : 's') + ' with no costs'); if (noEnd.length) bits.push(noEnd.length + ' with no end date'); if (noDay.length) bits.push(noDay.length + ' fixed cost' + (noDay.length === 1 ? '' : 's') + ' with no pay day'); if (!fixed) bits.push('no fixed costs entered');
+  T.trust = { label: 'Data trust', value: issues ? issues + ' gap' + (issues === 1 ? '' : 's') : 'Good', sub: bits.join(' · ') || 'costs, dates and fixed costs all in', rag: issues === 0 ? 'green' : issues <= 2 ? 'amber' : 'red', detail: { noCost, noEnd, noDay } };
+  // Score
+  let wsum = 0, ssum = 0;
+  Object.entries(HS_WEIGHTS).forEach(([k, w]) => { const r = T[k].rag; if (r === 'na') return; wsum += w; ssum += w * (r === 'green' ? 100 : r === 'amber' ? 50 : 0); });
+  let score = wsum ? Math.round(ssum / wsum) : null;
+  const capped = T.low.rag === 'red' && score != null && score > 40;
+  if (capped) score = 40;
+  const held = Object.keys(HS_WEIGHTS).filter(k => T[k].rag === 'red').concat(Object.keys(HS_WEIGHTS).filter(k => T[k].rag === 'amber')).map(k => T[k].label.replace(' (12 wks)', '').toLowerCase());
+  return { T, score, capped, held, scoredOut: Object.keys(HS_WEIGHTS).filter(k => T[k].rag === 'na').length };
+}
+
+function hsWeekStart() { const t = new Date(); t.setHours(0, 0, 0, 0); return fmISO(mtgAddDays(t, -((t.getDay() + 6) % 7))); }
+const _hsBoot = Date.now();
+async function hsSnapshot(r) {
+  if (_hs.missing || r.score == null || _hs.saving) return;
+  if (Date.now() - _hsBoot < 8000 || !(db.jobs || []).length) return;   // wait until the app has loaded everything from Supabase
+  _hs.saving = true;
+  try { await hsSnapshotNow(r); } finally { _hs.saving = false; }
+}
+async function hsSnapshotNow(r) {
+  const week = hsWeekStart();
+  const prev = _hs.snaps.find(s => s.week === week);
+  if (prev && prev.score === r.score) return;
+  const data = JSON.stringify(Object.fromEntries(Object.entries(r.T).map(([k, v]) => [k, { rag: v.rag, raw: v.raw == null ? null : Math.round(v.raw * 100) / 100 }])));
+  try {
+    if (prev) { await supa.patch('health_snapshots', prev.id, { score: r.score, data }); prev.score = r.score; }
+    else { const res = await supa.post('health_snapshots', { week, score: r.score, data }); _hs.snaps.unshift(Object.assign({ week, score: r.score }, res && res[0] ? { id: res[0].id } : {})); }
+  } catch(e) {}
+}
+
+function hsHTML(r, compact) {
+  const esc = mtgEsc, S = _hs.settings;
+  const sc = r.score, col = sc == null ? HS_COL.na : sc >= 80 ? HS_COL.green : sc >= 50 ? HS_COL.amber : HS_COL.red;
+  const word = sc == null ? 'Not enough data' : sc >= 80 ? 'Healthy' : sc >= 50 ? 'Needs attention' : 'At risk';
+  // trend vs ~4 weeks ago
+  const wk = hsWeekStart(), old = _hs.snaps.filter(s => s.week <= fmISO(mtgAddDays(mtgParse(wk), -28))).sort((a, b) => b.week.localeCompare(a.week))[0];
+  const trend = sc != null && old ? (sc > old.score ? '▲ up from ' : sc < old.score ? '▼ down from ' : '= same as ') + old.score + ' a month ago' : 'first reading — trend shows after a few weeks';
+  let h = '<div class="card" style="margin-bottom:20px;"><div class="card-body" style="padding:18px 20px;">';
+  h += '<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">'
+    + '<div style="width:92px;height:92px;border-radius:50%;border:8px solid ' + col + ';display:flex;align-items:center;justify-content:center;flex:none;"><span style="font-size:30px;font-weight:800;color:' + col + ';">' + (sc == null ? '—' : sc) + '</span></div>'
+    + '<div style="flex:1;min-width:220px;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);">Business health</div>'
+    + '<div style="font-size:22px;font-weight:700;color:' + col + ';margin:2px 0;">' + word + '</div>'
+    + (r.held.length ? '<div style="font-size:13px;">Held back by: <strong>' + esc(r.held.join(', ')) + '</strong></div>' : (sc != null ? '<div style="font-size:13px;">Everything scored is green.</div>' : ''))
+    + (r.capped ? '<div style="font-size:12px;color:' + HS_COL.red + ';margin-top:2px;">Capped at 40 — cash is forecast to go below zero in the next 12 weeks.</div>' : '')
+    + '<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">' + trend + (r.scoredOut ? ' · ' + r.scoredOut + ' tile' + (r.scoredOut === 1 ? '' : 's') + ' left out (no data yet)' : '') + '</div></div>'
+    + '<div style="font-size:12px;color:var(--text-muted);text-align:right;"><a href="#" onclick="hsEditSettings();return false;" title="Change the cash buffer and target margin" style="color:var(--text-muted);">⚙ Buffer ' + finGBP(S.buffer) + ' · target margin ' + S.margin + '%</a>' + (_hs.missing ? '<div style="color:' + HS_COL.amber + ';">Run the v5.13 SQL to save settings &amp; trend</div>' : '') + '</div></div>';
+  if (r.T.trust.rag !== 'green') h += '<div style="font-size:12px;background:#fff6e0;border-radius:6px;padding:6px 10px;margin-bottom:12px;color:#7a5600;">⚠ Treat with caution: ' + esc(r.T.trust.sub) + '.</div>';
+  if (!compact) {
+    h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;">';
+    ['net', 'low', 'overdue', 'forward', 'margin', 'breakeven', 'pipeline', 'trust'].forEach(k => {
+      const t = r.T[k], c = t.rag === 'info' ? 'var(--border)' : HS_COL[t.rag];
+      h += '<div style="border:1px solid var(--border);border-left:5px solid ' + c + ';border-radius:6px;padding:10px 12px;background:var(--white);">'
+        + '<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">' + esc(t.label) + (HS_WEIGHTS[k] ? '' : ' <span style="font-weight:400;text-transform:none;">(not scored)</span>') + '</div>'
+        + '<div style="font-size:20px;font-weight:700;margin:2px 0;">' + esc(t.value) + '</div><div style="font-size:12px;color:var(--text-muted);line-height:1.35;">' + esc(t.sub) + '</div></div>';
+    });
+    h += '</div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+// Render into a container; loads data the first time
+async function hsRender(elId, compact) {
+  const el = document.getElementById(elId); if (!el) return;
+  if (!_hs.loaded) { el.innerHTML = '<div class="card" style="margin-bottom:20px;"><div class="card-body" style="color:var(--text-muted);">Working out business health…</div></div>'; await hsLoad(); }
+  const r = hsCompute(); _hs.last = r;
+  const el2 = document.getElementById(elId); if (el2) el2.innerHTML = hsHTML(r, compact);
+  hsSnapshot(r);
+}
+async function hsEditSettings() {
+  const b = prompt('Minimum cash buffer (£) — net cash below this turns amber:', _hs.settings.buffer); if (b === null) return;
+  const m = prompt('Target gross margin (%):', _hs.settings.margin); if (m === null) return;
+  const nb = parseFloat(b), nm = parseFloat(m);
+  if (nb > 0) _hs.settings.buffer = nb; if (nm > 0) _hs.settings.margin = nm;
+  try { await supa.upsert('app_settings?on_conflict=key', [{ key: 'health_buffer', value: String(_hs.settings.buffer) }, { key: 'health_margin', value: String(_hs.settings.margin) }]); }
+  catch(e) { alert('Saved on this screen only — run the v5.13 SQL in Supabase so it\'s shared.'); }
+  document.querySelectorAll('[data-hs]').forEach(x => hsRender(x.id, x.dataset.hs === 'compact'));
 }
 
 function renderGrowthPage() {
@@ -14517,7 +14689,7 @@ function renderMeetingNow() {
   const md = c.md;
   const firstFriday = md.getDate() <= 7;
   const last = (_mtg.history || []).find(h => h.meeting_date < _mtg.date);
-  let h = '';
+  let h = '<div id="hs-mtg" data-hs="full"></div>';
 
   // Header
   h += '<div class="card" style="margin-bottom:20px;"><div class="card-body" style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;">';
@@ -14737,6 +14909,7 @@ function renderMeetingNow() {
   }
 
   root.innerHTML = h;
+  if (typeof hsRender === 'function') hsRender('hs-mtg', false);
   mtgGrowAll(root);
 }
 // Size meeting textareas to fit their full text (notes + goals), so nothing is hidden after leaving the box
@@ -15630,7 +15803,8 @@ function fmRender() {
   h += '<tr><td><input id="fm-act-text" placeholder="e.g. Chase INV-012" style="width:100%;padding:4px 6px;" onkeydown="if(event.key===\'Enter\')fmAddAction()"></td><td><select id="fm-act-who" style="width:auto;padding:3px 4px;">' + FM_WHO.map(w => '<option>' + w + '</option>').join('') + '<option>Both</option></select></td><td><input id="fm-act-due" type="date" style="width:150px;padding:3px 4px;"></td><td><button class="btn btn-sm btn-primary" onclick="fmAddAction()">Add</button></td></tr></tbody></table></div>';
   h += end('decisions');
 
-  root.innerHTML = h;
+  root.innerHTML = '<div id="hs-fm" data-hs="full"></div>' + h;
+  if (typeof hsRender === 'function') hsRender('hs-fm', false);
   root.querySelectorAll('textarea.mtg-notes').forEach(t => mtgGrow(t));
   _fm.lastCalc = { net, low, rec, overdue, un, C, lastM, ohTot };
 }
