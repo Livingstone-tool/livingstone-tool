@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.17 -->
+<!-- Livingstone v5.18 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.17</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.18</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -7786,7 +7786,7 @@ function hsCompute() {
 
 function hsStand(bank, card) {
   const rows = [];
-  let toInvoice = 0, unpaid = 0, costs = 0, profit = 0;
+  let toInvoice = 0, unpaid = 0, costs = 0, profit = 0, confirmed = 0;
   db.jobs.filter(j => FIN_LIVE.includes(j.status)).forEach(j => {
     const f = finJob(j.ref); if (!f.quote) return;
     const p = jobProgress(j), left = 1 - p.pct / 100;
@@ -7794,12 +7794,12 @@ function hsStand(bank, card) {
     const toCome = expCost * left, prof = f.contractNet * HS_TARGET_PROFIT * left;
     const expSoFar = expCost * p.pct / 100, logged = f.costs.net;
     const over = p.pct > 0 && logged > expSoFar * 1.05 + 50;
-    toInvoice += f.leftNet; costs += toCome; profit += prof;
+    toInvoice += f.leftNet; costs += toCome; profit += prof; confirmed += f.contractNet;
     rows.push({ j, f, p, toCome, logged, expSoFar, over });
   });
   finReceivables().invoices.forEach(inv => { unpaid += finInvNet(inv); });
   const end = bank == null ? null : bank - (card || 0) + toInvoice + unpaid - costs;
-  return { bank, card: card || 0, cardRaw: card, toInvoice, unpaid, costs, profit, end, rows, fixed: hsMonthlyFixed() };
+  return { bank, card: card || 0, cardRaw: card, confirmed, toInvoice, unpaid, costs, profit, end, rows, fixed: hsMonthlyFixed() };
 }
 
 // v5.17: in a meeting, the bank & card figures are typed straight into "Where we stand"
@@ -7826,8 +7826,8 @@ function hsStandHTML(st) {
     + line('Costs still to come on live jobs', st.costs, '− ', 'quote × 80% × share not yet done')
     + '<tr style="border-top:2px solid var(--text);"><td style="padding:8px 0;font-weight:700;">Where we\'ll be when current jobs are done</td><td style="text-align:right;padding:8px 0;font-size:20px;font-weight:800;color:' + (st.end == null ? 'inherit' : st.end < 0 ? 'var(--danger)' : 'var(--success)') + ';">' + (st.end == null ? '—' : (st.end < 0 ? '−' : '') + g(Math.abs(st.end))) + '</td></tr></table>';
   h += '<div style="background:var(--cream,#F4F1EB);border-radius:8px;padding:14px 16px;">'
-    + '<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">Profit still to make</div><div style="font-size:24px;font-weight:800;margin:2px 0;">' + g(st.profit) + '</div><div style="font-size:12px;color:var(--text-muted);">on the unfinished part of ' + st.rows.length + ' live job' + (st.rows.length === 1 ? '' : 's') + '</div>'
-    + (st.fixed ? '<div style="font-size:12px;margin-top:8px;">Before overheads — fixed costs run at about <strong>' + g(st.fixed) + '</strong> a month meanwhile.</div>' : '<div style="font-size:12px;margin-top:8px;color:var(--warning);">Before overheads — add fixed costs to see the monthly drain.</div>')
+    + '<div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);">Total confirmed work</div><div style="font-size:24px;font-weight:800;margin:2px 0;">' + g(st.confirmed) + '</div><div style="font-size:12px;color:var(--text-muted);">' + st.rows.length + ' confirmed &amp; live job' + (st.rows.length === 1 ? '' : 's') + ' · ex VAT · ' + g(st.toInvoice) + ' of it still to invoice</div>'
+    + (st.fixed ? '<div style="font-size:12px;margin-top:8px;color:var(--text-muted);">"Where we\'ll be" is before overheads — fixed costs run at about ' + g(st.fixed) + ' a month.</div>' : '<div style="font-size:12px;margin-top:8px;color:var(--warning);">"Where we\'ll be" is before overheads — add fixed costs to see the monthly drain.</div>')
     + '</div></div>';
   if (st.bank == null && !hsCashInput('bank', null)) h += '<div style="font-size:12px;color:var(--warning);margin-top:6px;">Enter the bank and card balances in the weekly meeting to complete this.</div>';
   if (over.length) h += '<div style="font-size:12px;color:var(--danger);margin-top:8px;">⚠ Running over: ' + over.map(r => esc(r.j.name || r.j.ref) + ' (' + r.p.pct + '% done, ' + g(r.logged) + ' spent vs ' + g(r.expSoFar) + ' expected by now)').join(' · ') + '</div>';
