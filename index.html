@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.30 -->
+<!-- Livingstone v5.31 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -541,7 +541,7 @@
   }
   .qb-line {
     display: grid;
-    grid-template-columns: 28px 2fr 1.5fr 100px 90px 90px 80px 40px;
+    grid-template-columns: 28px 2fr 1.5fr 100px 80px 85px 72px 90px 40px;
     gap: 6px;
     padding: 6px 10px;
     border-bottom: 1px solid var(--border);
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.30</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.31</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -4204,7 +4204,7 @@ function qrLoadIntoBuilder(q) {
     (r.lines||[]).forEach(l => {
       if(!l.withMargin && (l.qty||l.rate)) {
         l.subtotal = (l.qty||0)*(l.rate||0);
-        const m = l.type==='Labour' ? lMargin : mMargin;
+        const m = qbHasOverride(l) ? (+l.marginOverride || 0) / 100 : (l.type==='Labour' ? lMargin : mMargin);
         l.withMargin = l.subtotal * (1+m);
       }
     });
@@ -4393,6 +4393,7 @@ function renderQBRooms() {
         </select>
         <input type="number" value="${l.qty||1}" min="0" step="0.5" oninput="updateLine(${ri},${li},'qty',parseFloat(this.value)||0)" style="font-size:12.5px;">
         <input type="number" value="${l.rate||0}" min="0" step="0.01" oninput="updateLine(${ri},${li},'rate',parseFloat(this.value)||0)" style="font-size:12.5px;">
+        <span style="display:flex;align-items:center;gap:3px;"><input type="number" value="${qbHasOverride(l)?l.marginOverride:''}" min="0" step="1" placeholder="${qbDefaultMargin(l)}" title="Blank = quote margin (${qbDefaultMargin(l)}%). 0 = at cost." oninput="updateLine(${ri},${li},'marginOverride',this.value===''?null:(parseFloat(this.value)||0))" onchange="renderQBRooms()" style="font-size:12.5px;width:100%;${qbHasOverride(l)?'border-color:var(--copper);background:#fdf3ea;font-weight:600;':''}">${qbHasOverride(l)&&+l.marginOverride===0?'<span title="At cost" style="font-size:10px;color:var(--copper);font-weight:700;">COST</span>':''}</span>
         <span data-linetotal style="font-size:12.5px;font-weight:600;">£${((l.withMargin)||0).toFixed(2)}</span>
         <button class="del-btn" onclick="removeLine(${ri},${li})">🗑</button>
       </div>`).join('');
@@ -4422,7 +4423,7 @@ function renderQBRooms() {
         <div class="qb-line qb-line-header">
           <span></span>
           <span>Description</span><span>Supplier/Sub</span><span>Type</span>
-          <span>Qty/Days</span><span>Rate/Unit £</span><span>Total (inc.margin)</span><span></span>
+          <span>Qty/Days</span><span>Rate/Unit £</span><span title="Leave blank to use the quote's margin. Put 0 to pass it on at cost.">Margin %</span><span>Total (inc.margin)</span><span></span>
         </div>
         ${lines}
         <div class="qb-totals">
@@ -4442,8 +4443,7 @@ function recalcAllLines() {
   const matMargin = qbPct(document.getElementById('qb-mat-margin').value);
   (window._activeQuoteRooms||[]).forEach(r => {
     (r.lines||[]).forEach(l => {
-      const isLabour = !l.type || l.type==='Labour';
-      const margin = isLabour ? labourMargin : matMargin;
+      const margin = qbLineMargin(l, labourMargin, matMargin);
       l.subtotal = (l.qty||0)*(l.rate||0);
       l.withMargin = l.subtotal * (1 + margin/100);
     });
@@ -4451,9 +4451,12 @@ function recalcAllLines() {
   renderQBRooms();
 }
 
+// v5.31: a line can override the quote margin (e.g. 0 to pass something on at cost)
+function qbHasOverride(l) { return l && l.marginOverride !== null && l.marginOverride !== undefined && l.marginOverride !== ''; }
+function qbDefaultMargin(l) { const isLabour = !l.type || l.type === 'Labour'; return qbPct(document.getElementById(isLabour ? 'qb-labour-margin' : 'qb-mat-margin')?.value); }
+function qbLineMargin(l, labourMargin, matMargin) { if (qbHasOverride(l)) return +l.marginOverride || 0; return (!l.type || l.type === 'Labour') ? labourMargin : matMargin; }
 function applyMarginToLine(l, labourMargin, matMargin) {
-  const isLabour = !l.type || l.type==='Labour';
-  const margin = isLabour ? labourMargin : matMargin;
+  const margin = qbLineMargin(l, labourMargin, matMargin);
   l.subtotal = (l.qty||0)*(l.rate||0);
   l.withMargin = l.subtotal * (1 + margin/100);
 }
@@ -4481,7 +4484,7 @@ function updateLine(ri, li, field, val) {
       // Recalc with new rate/type, then full re-render to update dropdowns
       const labourMargin = qbPct(document.getElementById('qb-labour-margin').value);
       const matMargin = qbPct(document.getElementById('qb-mat-margin').value);
-      const margin = (line.type==='Labour') ? labourMargin : matMargin;
+      const margin = qbLineMargin(line, labourMargin, matMargin);
       line.subtotal = (line.qty||0)*(line.rate||0);
       line.withMargin = line.subtotal * (1 + margin/100);
       recalcQuote();
@@ -4489,10 +4492,10 @@ function updateLine(ri, li, field, val) {
       return;
     }
   }
-  if(field==='qty'||field==='rate'||field==='supplier'||field==='type') {
+  if(field==='qty'||field==='rate'||field==='supplier'||field==='type'||field==='marginOverride') {
     const labourMargin = qbPct(document.getElementById('qb-labour-margin').value);
     const matMargin = qbPct(document.getElementById('qb-mat-margin').value);
-    const margin = (line.type==='Labour') ? labourMargin : matMargin;
+    const margin = qbLineMargin(line, labourMargin, matMargin);
     line.subtotal = (line.qty||0)*(line.rate||0);
     line.withMargin = line.subtotal * (1 + margin/100);
   }
@@ -11425,7 +11428,7 @@ function applyInflation() {
       else pct = otherPct;
       if (pct) {
         l.rate = Math.round((l.rate || 0) * (1 + pct/100) * 100) / 100;
-        const margin = l.type === 'Labour' ? parseFloat(document.getElementById('qb-labour-margin')?.value||10)/100 : parseFloat(document.getElementById('qb-mat-margin')?.value||10)/100;
+        const margin = qbHasOverride(l) ? (+l.marginOverride || 0) / 100 : l.type === 'Labour' ? parseFloat(document.getElementById('qb-labour-margin')?.value||10)/100 : parseFloat(document.getElementById('qb-mat-margin')?.value||10)/100;
         l.cost = (l.qty||0) * l.rate;
         l.withMargin = l.cost * (1 + margin);
         updated++;
