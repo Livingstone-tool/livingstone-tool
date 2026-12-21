@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.33 -->
+<!-- Livingstone v5.34 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.33</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.34</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -868,6 +868,7 @@ window.onerror=function(m,s,l,c,e){
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-sm btn-primary" onclick="aqOpen()" title="Draft the quote lines from your notes, photos and past quotes">✨ Draft with AI</button>
+            <button class="btn btn-sm btn-secondary" onclick="acOpen()" title="Ask the AI about this quote, or tell it what to change">💬 Ask AI</button>
             <button class="btn btn-sm btn-secondary" onclick="closeQuoteBuilder()">Close</button>
             <button class="btn btn-sm btn-slate" onclick="saveQuote()">Save Quote</button>
             <button class="btn btn-sm btn-secondary" id="qb-revisions-btn" onclick="qrShow()" title="Earlier versions of this quote" style="display:none;">🕘 Revisions</button>
@@ -4305,6 +4306,7 @@ function newQuoteModal() {
 
 function closeQuoteBuilder() {
   { const _p = document.getElementById('qb-ai-panel'); if (_p) _p.style.display = 'none'; }
+  if (typeof acClose === 'function') acClose();
   document.getElementById('quote-builder-area').style.display='none';
 }
 
@@ -4615,6 +4617,8 @@ async function aqRun() {
     const m = out.match(/\[QUOTE\]([\s\S]*?)\[\/QUOTE\]/);
     if (!m) throw new Error('The draft came back in the wrong shape — try again.');
     const d = JSON.parse(m[1].trim().replace(/^```(json)?|```$/g, ''));
+    _aq.lastBrief = [savedTxt, note].filter(Boolean).join('\n') + (_aq.pdfs.length ? '\n(plus ' + _aq.pdfs.length + ' PDF(s))' : '') + (_aq.photos.length ? '\n(plus ' + _aq.photos.length + ' photo(s))' : '');
+    _aq.lastDraft = d;
     aqApply(d);
     _aq.photos = []; _aq.pdfs = []; _aq.docNames = []; _aq.note = '';
     closeModal('aq-modal');
@@ -4650,6 +4654,128 @@ function aqApply(d) {
     <strong>✨ AI draft — check before sending.</strong> ${qbEsc(d.summary || '')}<br>${flagged ? `<strong>${flagged} line${flagged === 1 ? '' : 's'}</strong> highlighted in yellow had a guessed price or quantity (hover for why) — the highlight clears when you edit the line.` : 'Every line was priced from your own list.'}
     ${list('Possibly missed', d.missed)}${list('Assumptions made', d.assumptions)}${list('Questions for the client', d.questions)}</div>`; }
 }
+
+// ============================================================
+// v5.34: Ask AI about the open quote — questions answered, changes applied (with undo)
+// ============================================================
+const _ac = { msgs: [], ref: null, undo: null, busy: false, rec: null };
+function acClose() { const d = document.getElementById('ac-drawer'); if (d) d.style.display = 'none'; acStopTalk(); }
+function acOpen() {
+  const ref = document.getElementById('qb-number')?.value || '';
+  if (_ac.ref !== ref) { _ac.msgs = []; _ac.ref = ref; _ac.undo = null; }
+  let d = document.getElementById('ac-drawer');
+  if (!d) {
+    d = document.createElement('div'); d.id = 'ac-drawer';
+    d.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100vw;background:var(--white);border-left:1px solid var(--border);box-shadow:-8px 0 30px rgba(0,0,0,.15);z-index:300;display:flex;flex-direction:column;';
+    document.body.appendChild(d);
+  }
+  const canTalk = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  d.innerHTML = `<div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:600;">💬 Ask about this quote</div><div style="font-size:11px;color:var(--text-muted);">${qbEsc(ref || 'no job picked')} · it can answer or change the lines</div></div><button class="modal-close" onclick="acClose()">×</button></div>
+    <div id="ac-msgs" style="flex:1;overflow-y:auto;padding:14px 16px;font-size:13px;"></div>
+    <div style="padding:10px 12px;border-top:1px solid var(--border);">
+      <textarea id="ac-in" rows="3" placeholder="e.g. Why 4 days for painting?  ·  Redo the kitchen assuming the client supplies the units  ·  Add a skip  ·  What have we missed?" style="font-size:13px;min-height:60px;" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();acSend();}"></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">${canTalk ? '<button class="btn btn-sm btn-secondary" id="ac-talk" onclick="acTalk()">🎤 Talk</button>' : ''}<button class="btn btn-sm btn-primary" id="ac-send" onclick="acSend()">Send</button></div>
+    </div>`;
+  d.style.display = 'flex';
+  acRender();
+  setTimeout(() => document.getElementById('ac-in')?.focus(), 50);
+}
+function acRender() {
+  const el = document.getElementById('ac-msgs'); if (!el) return;
+  if (!_ac.msgs.length) { el.innerHTML = '<div style="color:var(--text-muted);">Ask anything about the quote that\'s open — why a line is priced the way it is, what might be missing, or tell it to change something ("make the bathroom labour 3 days", "split the kitchen into two rooms", "swap to the cheaper tiles"). Changes go straight into the quote and can be undone.</div>'; return; }
+  el.innerHTML = _ac.msgs.map(m => m.role === 'user'
+    ? `<div style="margin:0 0 10px 40px;background:var(--limestone);padding:8px 11px;border-radius:10px;">${qbEsc(m.text).replace(/\n/g, '<br>')}</div>`
+    : `<div style="margin:0 40px 10px 0;padding:8px 11px;border-radius:10px;border:1px solid var(--border);">${qbEsc(m.text).replace(/\n/g, '<br>')}${m.changed ? `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);font-size:12px;color:var(--success);font-weight:600;">✓ Quote updated${m.undoable && _ac.undo ? ` · <a href="#" onclick="acUndo();return false;" style="color:var(--danger);">Undo</a>` : ''}</div>` : ''}</div>`).join('')
+    + (_ac.busy ? '<div style="color:var(--text-muted);">Thinking…</div>' : '');
+  el.scrollTop = el.scrollHeight;
+}
+function acQuoteText() {
+  const rooms = window._activeQuoteRooms || [];
+  const lm = document.getElementById('qb-labour-margin')?.value, mm = document.getElementById('qb-mat-margin')?.value;
+  return `Labour margin ${lm}% · materials margin ${mm}% · quote total shown: ${document.getElementById('qb-total')?.textContent || ''}\n` + rooms.map((r, ri) => `ROOM ${ri + 1}: ${r.name}${r.measurements ? ' (' + r.measurements + ')' : ''}${r.description ? '\n  scope: ' + r.description : ''}\n` + (r.lines || []).map(l => `  - ${l.desc} | ${l.supplier || ''} | ${l.type || ''} | qty ${l.qty} | £${l.rate}${qbHasOverride(l) ? ' | margin ' + l.marginOverride + '%' : ''}${l.aiCheck ? ' | FLAGGED: ' + (l.aiWhy || '') : ''} | total inc margin £${(l.withMargin || 0).toFixed(2)}`).join('\n')).join('\n');
+}
+const AC_SYSTEM = `You help Adam at Livingstone Projects (renovation contractor, Stone, Staffordshire) with the quote open on his screen. Prices ex VAT, UK. Rates in the quote are COST; the tool adds the margins shown.
+Answer questions plainly and briefly. If he asks for a change (or a change is clearly the answer), make it.
+To change the quote, after your short reply add the WHOLE revised quote in this block (every room and every line, including the unchanged ones exactly as they were):
+[QUOTE]
+{"rooms":[{"name":"","description":"","measurements":"","lines":[{"desc":"","supplier":"","type":"Labour|Material|Waste Disposal|Machine Hire|Consultancy|Other","qty":1,"rate":0,"margin":null,"check":false,"why":""}]}]}
+[/QUOTE]
+"margin" is a per-line margin override (null = use the quote's margin; 0 = at cost) — keep existing overrides. Use exact supplier names and rates from his price list where they fit; mark guesses with "check": true and a short "why". Only include the block when something should change. Never invent things he didn't ask for into the quote — suggest them in words instead.`;
+async function acSend() {
+  if (_ac.busy) return;
+  acStopTalk();
+  const inp = document.getElementById('ac-in'); const q = (inp?.value || '').trim(); if (!q) return;
+  inp.value = '';
+  _ac.msgs.push({ role: 'user', text: q }); _ac.busy = true; acRender();
+  const btn = document.getElementById('ac-send'); if (btn) btn.disabled = true;
+  const ref = document.getElementById('qb-number')?.value || '';
+  const job = (db.jobs || []).find(j => j.ref === ref);
+  const ctx = [job ? `JOB ${job.ref}: ${job.name || ''}${job.notes ? '\nJob notes: ' + job.notes : ''}` : '',
+    _aq.lastBrief ? 'ORIGINAL BRIEF USED FOR THE AI DRAFT:\n' + _aq.lastBrief : '',
+    'CURRENT QUOTE:\n' + acQuoteText(),
+    'PRICE LIST (cost):\n' + (aqPriceList() || '(empty)'),
+    'SIMILAR PAST QUOTES:\n' + (aqSimilarQuotes(acQuoteText(), ref) || '(none)')].filter(Boolean).join('\n\n');
+  const hist = _ac.msgs.slice(-12, -1).map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }));
+  const messages = [{ role: 'user', content: 'Context (current state — this overrides anything older in the chat):\n\n' + ctx }, { role: 'assistant', content: 'Got it — I have the quote in front of me.' }].concat(hist).concat([{ role: 'user', content: q }]);
+  try {
+    const r = await fetch(CLAUDE_PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 12000, system: AC_SYSTEM, messages }) });
+    const data = await r.json();
+    if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+    const out = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+    const m = out.match(/\[QUOTE\]([\s\S]*?)\[\/QUOTE\]/);
+    const reply = out.replace(/\[QUOTE\][\s\S]*?\[\/QUOTE\]/, '').trim() || (m ? 'Done.' : '…');
+    const msg = { role: 'assistant', text: reply };
+    if (m) {
+      const d = JSON.parse(m[1].trim().replace(/^```(json)?|```$/g, ''));
+      if ((d.rooms || []).length) {
+        _ac.undo = JSON.parse(JSON.stringify(window._activeQuoteRooms || []));
+        _ac.msgs.forEach(x => x.undoable = false);
+        acApplyRooms(d.rooms);
+        msg.changed = true; msg.undoable = true;
+      }
+    }
+    _ac.msgs.push(msg);
+  } catch(e) {
+    console.error('Ask AI', e);
+    _ac.msgs.push({ role: 'assistant', text: 'Sorry — that didn\'t work: ' + (e.message || e) });
+  } finally { _ac.busy = false; if (btn) btn.disabled = false; acRender(); }
+}
+function acApplyRooms(rooms) {
+  const TYPES = ['Labour', 'Material', 'Waste Disposal', 'Machine Hire', 'Consultancy', 'Other'];
+  const names = new Set([...(db.subs || []), ...(db.labourers || []), ...(db.products || []), ...(db.otherCosts || [])].map(x => String(x.name || '').toLowerCase()));
+  const old = window._activeQuoteRooms || [];
+  window._activeQuoteRooms = rooms.map((r, ri) => {
+    const prev = old.find(o => o.name === r.name) || old[ri] || {};
+    return { ...prev, name: r.name || prev.name || 'Area', description: r.description ?? prev.description ?? '', measurements: r.measurements ?? prev.measurements ?? '',
+      lines: (r.lines || []).map(l => {
+        const before = (prev.lines || []).find(p => p.desc === l.desc && p.supplier === l.supplier && +p.qty === +l.qty && +p.rate === +l.rate);
+        const line = { desc: l.desc || '', supplier: l.supplier || '', type: TYPES.includes(l.type) ? l.type : 'Other', qty: +l.qty || 0, rate: +l.rate || 0 };
+        if (l.margin !== null && l.margin !== undefined && l.margin !== '') line.marginOverride = +l.margin;
+        if (before) { if (before.aiCheck) { line.aiCheck = true; line.aiWhy = before.aiWhy; } }
+        else if (l.check || (line.supplier && !names.has(line.supplier.toLowerCase()))) { line.aiCheck = true; line.aiWhy = l.why || 'changed by AI — not in your price list'; }
+        return line;
+      }) };
+  });
+  if ((window._quoteMode || 'detailed') !== 'detailed' && typeof setQuoteMode === 'function') setQuoteMode('detailed');
+  recalcAllLines(); recalcQuote();
+}
+function acUndo() {
+  if (!_ac.undo) return;
+  window._activeQuoteRooms = _ac.undo; _ac.undo = null;
+  _ac.msgs.forEach(x => x.undoable = false);
+  _ac.msgs.push({ role: 'assistant', text: 'Undone — the quote is back to how it was before that change.' });
+  recalcAllLines(); recalcQuote(); acRender();
+}
+function acTalk() {
+  if (_ac.rec) { acStopTalk(); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
+  const r = new SR(); r.lang = 'en-GB'; r.continuous = true;
+  r.onresult = e => { const ta = document.getElementById('ac-in'); if (!ta) return; for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) ta.value += (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + e.results[i][0].transcript.trim(); };
+  r.onend = () => { if (_ac.rec === r) { try { r.start(); } catch(x) { acStopTalk(); } } };
+  _ac.rec = r; r.start();
+  const b = document.getElementById('ac-talk'); if (b) { b.textContent = '⏹ Stop'; b.style.background = 'var(--danger)'; b.style.color = '#fff'; }
+}
+function acStopTalk() { const r = _ac.rec; _ac.rec = null; if (r) try { r.stop(); } catch(e) {} const b = document.getElementById('ac-talk'); if (b) { b.textContent = '🎤 Talk'; b.style.background = ''; b.style.color = ''; } }
 
 function recalcAllLines() {
   const labourMargin = qbPct(document.getElementById('qb-labour-margin').value);
