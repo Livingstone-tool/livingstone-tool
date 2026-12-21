@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.32 -->
+<!-- Livingstone v5.33 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.32</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.33</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -4447,7 +4447,7 @@ function qbPct(v) { const n = parseFloat(v); return isNaN(n) ? 10 : n; }
 // priced from your own subs / products / other costs, modelled on your past quotes.
 // ============================================================
 function qbEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-const _aq = { photos: [], rec: null, busy: false };
+const _aq = { photos: [], pdfs: [], rec: null, busy: false };
 function aqOpen() {
   let m = document.getElementById('aq-modal');
   if (!m) {
@@ -4465,6 +4465,9 @@ function aqOpen() {
     <div class="form-group"><label style="display:flex;justify-content:space-between;align-items:center;">Your notes <span>${canTalk ? `<button type="button" class="btn btn-sm btn-secondary" id="aq-talk" onclick="aqTalk()">🎤 Talk</button>` : `<span style="font-size:11px;">Tip: use your keyboard's 🎤 to dictate</span>`}</span></label>
       <textarea id="aq-note" rows="9" placeholder="e.g. Bathroom 2.4 × 1.8m, first floor. Strip out suite and tiles. New shower over bath, client supplying taps. Tile floor and full height walls, ~22m². Reskim ceiling. Extractor needs new run to outside. Paint ceiling and door.">${qbEsc(_aq.note || '')}</textarea></div>
     ${saved.length ? `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:13px;margin-bottom:14px;cursor:pointer;"><input type="checkbox" id="aq-usesaved" checked style="width:auto;margin-top:3px;"> <span>Include the notes already saved on ${qbEsc(ref)} <span style="color:var(--text-muted);">(${qbEsc(saved.join(' · ').slice(0, 140))}${saved.join(' · ').length > 140 ? '…' : ''})</span></span></label>` : ''}
+    <div class="form-group"><label>Transcript or notes file <span style="font-weight:400;">(Word .docx, .txt, or PDF — the text goes into your notes above)</span></label>
+      <input type="file" accept=".docx,.txt,.md,.vtt,.srt,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" multiple onchange="aqAddDocs(this.files);this.value=''">
+      <div id="aq-docs" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></div></div>
     <div class="form-group"><label>Photos <span style="font-weight:400;">(up to 8 — site photos, sketches, a client's drawing)</span></label>
       <input type="file" accept="image/*" multiple onchange="aqAddPhotos(this.files);this.value=''">
       <div id="aq-thumbs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div></div>
@@ -4472,8 +4475,39 @@ function aqOpen() {
   </div>
   <div class="modal-footer"><button class="btn btn-secondary" onclick="aqStopTalk();closeModal('aq-modal')">Cancel</button><button class="btn btn-primary" id="aq-go" onclick="aqRun()">Draft the quote</button></div></div>`;
   m.style.display = 'flex';
-  aqThumbs();
+  aqThumbs(); aqDocsList();
   document.getElementById('aq-note').oninput = e => { _aq.note = e.target.value; };
+}
+// v5.33: read a Word / text transcript into the notes box; PDFs are sent to the AI as they are
+function aqLoadMammoth() {
+  if (window.mammoth) return Promise.resolve();
+  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('Couldn\'t load the Word reader')); document.head.appendChild(sc); });
+}
+function aqDocsList() { const el = document.getElementById('aq-docs'); if (el) el.innerHTML = (_aq.docNames || []).map(n => '📄 ' + qbEsc(n)).join(' · '); }
+async function aqAddDocs(files) {
+  const ta = document.getElementById('aq-note');
+  _aq.docNames = _aq.docNames || [];
+  for (const f of [...files]) {
+    const name = f.name || 'file', ext = name.toLowerCase().split('.').pop();
+    try {
+      let text = '';
+      if (ext === 'pdf') {
+        const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+        if (f.size > 20 * 1024 * 1024) { alert(name + ' is too big (max 20MB).'); continue; }
+        _aq.pdfs.push({ name, data: b64 }); _aq.docNames.push(name + ' (sent as PDF)'); continue;
+      } else if (ext === 'docx') {
+        await aqLoadMammoth();
+        text = (await window.mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() })).value || '';
+      } else if (ext === 'doc') { alert(name + ' is an old Word format — open it and Save As .docx first.'); continue; }
+      else if (['txt', 'md', 'vtt', 'srt'].includes(ext)) text = await f.text();
+      else { alert(name + ' isn\'t a file type I can read — use Word (.docx), .txt or PDF. Photos go in the Photos box.'); continue; }
+      text = text.replace(/^WEBVTT.*$/m, '').replace(/^\d+\s*$/gm, '').replace(/^\d\d:\d\d[:\d.,]* --> .*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+      if (!text) { alert('No text found in ' + name + '.'); continue; }
+      if (ta) { ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + '--- From ' + name + ' ---\n' + text; _aq.note = ta.value; }
+      _aq.docNames.push(name);
+    } catch(e) { alert('Couldn\'t read ' + name + ': ' + (e.message || e)); }
+  }
+  aqDocsList();
 }
 function aqThumbs() {
   const el = document.getElementById('aq-thumbs'); if (!el) return;
@@ -4561,7 +4595,7 @@ async function aqRun() {
   const job = (db.jobs || []).find(j => j.ref === ref);
   const useSaved = document.getElementById('aq-usesaved')?.checked;
   const savedTxt = useSaved ? [job && job.notes ? 'Job notes: ' + job.notes : '', document.getElementById('qb-desc')?.value ? 'Scope already written: ' + document.getElementById('qb-desc').value : ''].filter(Boolean).join('\n') : '';
-  if (!note && !savedTxt && !_aq.photos.length) { alert('Add some notes or photos first.'); return; }
+  if (!note && !savedTxt && !_aq.photos.length && !_aq.pdfs.length) { alert('Add some notes or photos first.'); return; }
   const status = document.getElementById('aq-status'), go = document.getElementById('aq-go');
   _aq.busy = true; if (go) { go.disabled = true; go.textContent = 'Drafting…'; }
   if (status) status.innerHTML = '<div class="alert alert-warning">Drafting — this usually takes 30–90 seconds…</div>';
@@ -4571,7 +4605,8 @@ async function aqRun() {
     '\n## PRICE LIST (cost rates)\n' + (aqPriceList() || '(empty)'),
     '\n## SIMILAR PAST QUOTES\n' + (aqSimilarQuotes(note + ' ' + savedTxt, ref) || '(none)')
   ].filter(Boolean).join('\n');
-  const content = _aq.photos.map(b => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b } })).concat([{ type: 'text', text }]);
+  const content = _aq.pdfs.map(p => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p.data }, title: p.name }))
+    .concat(_aq.photos.map(b => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b } }))).concat([{ type: 'text', text }]);
   try {
     const r = await fetch(CLAUDE_PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 12000, system: AQ_SYSTEM, messages: [{ role: 'user', content }] }) });
     const data = await r.json();
@@ -4581,7 +4616,7 @@ async function aqRun() {
     if (!m) throw new Error('The draft came back in the wrong shape — try again.');
     const d = JSON.parse(m[1].trim().replace(/^```(json)?|```$/g, ''));
     aqApply(d);
-    _aq.photos = []; _aq.note = '';
+    _aq.photos = []; _aq.pdfs = []; _aq.docNames = []; _aq.note = '';
     closeModal('aq-modal');
   } catch(e) {
     console.error('AI quote', e);
