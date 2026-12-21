@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.37 -->
+<!-- Livingstone v5.38 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.37</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.38</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -4065,7 +4065,7 @@ function renderQuotesTable() {
       <td>${(() => { const j=_qJob(q); return j?j.name:''; })()}</td>
       <td>${q.client}</td>
       <td>${q.date}</td>
-      <td><strong>£${q.total.toLocaleString()}</strong></td>
+      <td><strong>£${(+q.total||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></td>
       <td>${qbPct(q.labourMargin ?? q.margin)}%</td>
       <td>${(() => { const j = _qJob(q); if (!j) return '<span class="badge badge-quoted">Quoted</span>'; return _qArch(q) ? '<span class="badge" style="background:#ececec;color:#6b6b6b;">Archived · ' + j.status + '</span>' : '<span class="badge badge-quoted">' + j.status + '</span>'; })()}</td>
       <td>
