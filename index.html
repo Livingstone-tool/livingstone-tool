@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.42 -->
+<!-- Livingstone v5.43 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.42</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.43</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -5719,8 +5719,13 @@ function spSaveLocal() { try { localStorage.setItem('livingstoneProductLinks', J
 async function spLoad() {
   try { _sp.links = await supa.get('product_links', 'order=created_at.desc') || []; _sp.missing = false; }
   catch(e) { _sp.missing = true; _sp.links = spLocal(); }
+  _sp.links.forEach(l => { const s = spSupplierOf(l.supplier, l.url); if (s && l.supplier !== s.name) { l.supplier = s.name; spSaveLink(l); } });
   _sp.loaded = true;
   if (document.getElementById('page-products')?.classList.contains('active')) renderProducts();
+}
+function spSupplierOf(name, url) {
+  const n = String(name || '').toLowerCase(), u = String(url || '').toLowerCase();
+  return SP_SUPPLIERS.find(s => u.includes(s.domain)) || SP_SUPPLIERS.find(s => n.includes(s.name.toLowerCase()) || n.includes(s.domain));
 }
 function spKey(n) { return String(n || '').trim().toLowerCase(); }
 function spFor(p) { return _sp.links.filter(l => spKey(l.product_name) === spKey(p.name)); }
@@ -5817,7 +5822,7 @@ async function spRun() {
         const res = await spAskOne(p, sups);
         for (const x of (res || [])) {
           if (!x || !x.url || x.price === null || x.price === undefined || isNaN(+x.price)) continue;
-          const sup = SP_SUPPLIERS.find(s => s.name.toLowerCase() === String(x.supplier || '').toLowerCase()) || {};
+          const sup = spSupplierOf(x.supplier, x.url) || {};
           const inc = x.includes_vat === undefined ? !!sup.vatIncl : !!x.includes_vat;
           const ex = Math.round((inc ? +x.price / 1.2 : +x.price) * 100) / 100;
           const old = _sp.links.find(l => spKey(l.product_name) === spKey(p.name) && l.supplier === (sup.name || x.supplier) && l.status !== 'rejected');
@@ -5847,7 +5852,7 @@ function spReview() {
     const p = (db.products || []).find(x => spKey(x.name) === spKey(name));
     const list = byProd[name].sort((a, b) => a.price_ex - b.price_ex);
     return `<tr style="background:var(--limestone);"><td colspan="5" style="font-weight:600;padding:8px 10px;">${qbEsc(name)}${p && +p.rate ? ' <span style="font-weight:400;color:var(--text-muted);">— your rate £' + (+p.rate).toFixed(2) + (p.unit ? ' ' + qbEsc(p.unit) : '') + '</span>' : ''}</td></tr>`
-      + list.map(l => `<tr id="spr-${l.id}"><td style="width:110px;">${qbEsc(l.supplier)}</td><td><a href="${qbEsc(l.url)}" target="_blank" rel="noopener">${qbEsc(l.title || l.url)}</a>${l.pack ? '<br><span style="font-size:11px;color:var(--text-muted);">' + qbEsc(l.pack) + '</span>' : ''}${l.note ? '<br><span style="font-size:11px;color:' + (/low/.test(l.note) ? 'var(--danger)' : 'var(--text-muted)') + ';">' + qbEsc(l.note) + '</span>' : ''}</td><td style="text-align:right;white-space:nowrap;"><strong>£${(+l.price_ex).toFixed(2)}</strong><br><span style="font-size:11px;color:var(--text-muted);">ex VAT</span></td><td style="white-space:nowrap;"><button class="btn btn-sm btn-primary" onclick="spDecide('${l.id}','accepted')">✓</button> <button class="btn btn-sm btn-secondary" onclick="spDecide('${l.id}','rejected')">✗</button></td></tr>`).join('');
+      + list.map(l => `<tr id="spr-${l.id}"><td style="width:110px;">${qbEsc(l.supplier)}</td><td><a href="${qbEsc(l.url)}" target="_blank" rel="noopener">${qbEsc(l.title || l.url)}</a>${l.pack ? '<br><span style="font-size:11px;color:var(--text-muted);">' + qbEsc(l.pack) + '</span>' : ''}${l.note ? '<br><span style="font-size:11px;color:' + (/^low confidence/.test(l.note) ? 'var(--danger)' : 'var(--text-muted)') + ';">' + qbEsc(l.note) + '</span>' : ''}</td><td style="text-align:right;white-space:nowrap;"><strong>£${(+l.price_ex).toFixed(2)}</strong><br><span style="font-size:11px;color:var(--text-muted);">ex VAT</span></td><td style="white-space:nowrap;"><button class="btn btn-sm btn-primary" onclick="spDecide('${l.id}','accepted')">✓</button> <button class="btn btn-sm btn-secondary" onclick="spDecide('${l.id}','rejected')">✗</button></td></tr>`).join('');
   }).join('');
   m.innerHTML = `<div class="modal" style="max-width:900px;"><div class="modal-header"><div class="modal-title">Review supplier matches (${sug.length})</div><button class="modal-close" onclick="closeModal('sp-modal')">×</button></div>
   <div class="modal-body">${sug.length ? '<div style="font-size:13px;color:var(--text-muted);margin-bottom:10px;">Open the link if you\'re not sure it\'s the same thing. ✓ keeps the link so the price shows against the product; ✗ discards it. Nothing changes your rates until you press "use this price" on the Products list.</div><table style="width:100%;font-size:13px;"><tbody>' + rows + '</tbody></table>' : '<div style="color:var(--text-muted);">Nothing waiting for review.</div>'}</div>
