@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.36 -->
+<!-- Livingstone v5.37 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.36</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.37</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -861,6 +861,7 @@ window.onerror=function(m,s,l,c,e){
     <div class="card" style="margin-bottom:20px;">
       <div class="card-header">
         <div class="card-title">Existing Quotes</div>
+        <label style="display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer;margin:0;font-weight:400;"><input type="checkbox" id="quotes-show-arch" onchange="renderQuotesTable()" style="width:auto;margin:0;"> Show archived <span id="quotes-arch-count"></span></label>
       </div>
       <div class="table-wrap">
         <table>
@@ -4049,15 +4050,24 @@ function renderQuotesTable() {
     const numB = parseInt(((b.number||b.jobRef||'').match(/\d+/)||[0])[0]);
     return numA - numB;
   });
-  tbody.innerHTML = sorted.map((q,i) => `
+  // v5.37: quotes for finished (or archived) jobs are archived automatically
+  const _qn = r => String(r || '').replace(/-/g, '').toUpperCase();
+  const _qJob = q => db.jobs.find(x => _qn(x.ref) === _qn(q.number || q.jobRef));
+  const _qArch = q => { const j = _qJob(q); return !!(j && JOB_ARCHIVED.includes(j.status)); };
+  const _archN = sorted.filter(_qArch).length;
+  const _showArch = !!document.getElementById('quotes-show-arch')?.checked;
+  { const c = document.getElementById('quotes-arch-count'); if (c) c.textContent = '(' + _archN + ')'; }
+  const _shown = sorted.filter(q => _showArch || !_qArch(q));
+  if (!_shown.length) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:20px;">No open quotes' + (_archN ? ' — ' + _archN + ' archived' : '') + '.</td></tr>'; return; }
+  tbody.innerHTML = _shown.map((q,i) => `
     <tr>
       <td><strong>${q.number||q.jobRef}</strong></td>
-      <td>${(() => { const j=db.jobs.find(x=>x.ref===(q.number||q.jobRef)); return j?j.name:''; })()}</td>
+      <td>${(() => { const j=_qJob(q); return j?j.name:''; })()}</td>
       <td>${q.client}</td>
       <td>${q.date}</td>
       <td><strong>£${q.total.toLocaleString()}</strong></td>
       <td>${qbPct(q.labourMargin ?? q.margin)}%</td>
-      <td><span class="badge badge-quoted">Quoted</span></td>
+      <td>${(() => { const j = _qJob(q); if (!j) return '<span class="badge badge-quoted">Quoted</span>'; return _qArch(q) ? '<span class="badge" style="background:#ececec;color:#6b6b6b;">Archived · ' + j.status + '</span>' : '<span class="badge badge-quoted">' + j.status + '</span>'; })()}</td>
       <td>
         <button class="btn btn-sm btn-secondary" onclick="viewQuote(${db.quotes.indexOf(q)})">View</button>
         <button class="btn btn-sm btn-secondary" onclick="deleteQuote(${db.quotes.indexOf(q)})" title="Delete this quote" style="color:var(--danger);">🗑</button>
