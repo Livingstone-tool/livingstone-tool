@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.35 -->
+<!-- Livingstone v5.36 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.35</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.36</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -4015,6 +4015,33 @@ function editCurrentJob() {
 // ============================================================
 // QUOTES
 // ============================================================
+// v5.36: delete a quote (and clear the quote value it put on the job)
+async function deleteQuote(idx) {
+  const q = db.quotes[idx]; if (!q) return;
+  const ref = q.number || q.jobRef || '';
+  const norm = r => String(r || '').replace(/-/g, '').toUpperCase();
+  const job = (db.jobs || []).find(j => norm(j.ref) === norm(ref));
+  const live = job && (FIN_LIVE.includes(job.status) || /^Completed/.test(job.status || ''));
+  let msg = 'Delete quote ' + ref + ' (£' + Math.round(q.total || 0).toLocaleString() + ')?\n\nThis can\'t be undone.';
+  if (job) msg += live
+    ? '\n\n⚠ ' + job.ref + ' is ' + job.status + '. Its quote value (£' + Math.round(job.quoteValue || 0).toLocaleString() + ') will be cleared, which changes the finance figures. Make sure that\'s what you want.'
+    : '\n\nThe quote value on job ' + job.ref + ' will be cleared too.';
+  if (!confirm(msg)) return;
+  try {
+    if (q.id) await supa.delete('quotes', q.id);
+    const forms = [...new Set([ref, norm(ref), job && job.ref].filter(Boolean))];
+    await supa.deleteWhere('quotes', 'job_ref=in.(' + forms.map(encodeURIComponent).join(',') + ')');
+  } catch(e) { alert('Couldn\'t delete it from the shared database: ' + (e.message || e)); return; }
+  db.quotes.splice(idx, 1);
+  if (job) {
+    job.quoteValue = 0; job.estCost = 0;
+    try { await supa.patchByRef('jobs', job.ref, { quote_value: 0, est_cost: 0 }); } catch(e) { console.warn('Job quote value clear failed:', e); }
+  }
+  saveData();
+  if (window._activeQuoteRef && norm(window._activeQuoteRef) === norm(ref) && typeof closeQuoteBuilder === 'function') closeQuoteBuilder();
+  renderQuotesTable();
+  if (typeof renderJobsTable === 'function') try { renderJobsTable(); } catch(e) {}
+}
 function renderQuotesTable() {
   const tbody = document.getElementById('quotes-table-body');
   const sorted = [...db.quotes].sort((a,b) => {
@@ -4033,6 +4060,7 @@ function renderQuotesTable() {
       <td><span class="badge badge-quoted">Quoted</span></td>
       <td>
         <button class="btn btn-sm btn-secondary" onclick="viewQuote(${db.quotes.indexOf(q)})">View</button>
+        <button class="btn btn-sm btn-secondary" onclick="deleteQuote(${db.quotes.indexOf(q)})" title="Delete this quote" style="color:var(--danger);">🗑</button>
       </td>
     </tr>`).join('');
 }
