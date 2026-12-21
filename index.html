@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.34 -->
+<!-- Livingstone v5.35 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -674,7 +674,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.34</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.35</div>
     Adam Hemming · Tom<br>© 2026 Livingstone Projects
   </div>
 </nav>
@@ -825,8 +825,19 @@ window.onerror=function(m,s,l,c,e){
       
     </div>
     <div class="card">
+      <style>
+        .jobs-tbl th, .jobs-tbl td { padding: 9px 8px; }
+        .jobs-tbl td:first-child, .jobs-tbl th:first-child { white-space: nowrap; padding-left: 14px; }
+        .jobs-tbl td:nth-child(2) { min-width: 140px; }
+        .jobs-tbl td:nth-child(4) .badge { white-space: nowrap; }
+        .jobs-tbl td:nth-child(3) { min-width: 110px; }
+        .jobs-tbl th:last-child, .jobs-tbl td:last-child { position: sticky; right: 0; background: var(--white); box-shadow: -6px 0 8px -6px rgba(0,0,0,.15); padding-right: 12px; z-index: 1; }
+        .jobs-tbl thead th:last-child { background: var(--limestone); }
+        .jobs-tbl tr:hover td:last-child { background: #f7f4ee; }
+        .jobs-tbl input[type=range] { width: 64px !important; }
+      </style>
       <div class="table-wrap">
-        <table>
+        <table class="jobs-tbl">
           <thead>
             <tr>
               <th>Ref</th><th>Job Name</th><th>Client</th><th>Status</th>
@@ -3695,7 +3706,8 @@ function renderJobsTable() {
     row += '<td onclick="event.stopPropagation()" style="white-space:nowrap;min-width:120px;">' + jobProgressCell(j) + '</td>';
     var _sd = function(d) { return d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : '—'; };
     var _needEnd = !j.endDate && FIN_LIVE.includes(j.status);
-    row += '<td style="white-space:nowrap;font-size:12px;">' + _sd(j.startDate) + ' → ' + (_needEnd ? '<span style="color:var(--warning);" title="Set an end date — the cash forecast uses it">no end</span>' : _sd(j.endDate)) + '</td>';
+    const _backwards = j.startDate && j.endDate && j.endDate < j.startDate;
+    row += '<td style="white-space:nowrap;font-size:12px;line-height:1.35;">' + _sd(j.startDate) + ' →<br>' + (_needEnd ? '<span style="color:var(--warning);" title="Set an end date — the cash forecast uses it">no end</span>' : _backwards ? '<span style="color:var(--danger);font-weight:600;" title="The end date is before the start date">' + _sd(j.endDate) + ' ⚠</span>' : _sd(j.endDate)) + '</td>';
     row += '<td><button class="btn btn-sm btn-secondary" data-ref="' + (j.ref||'') + '" data-idx="' + i + '" onclick="event.stopPropagation();editJobByRef(this.dataset.ref,parseInt(this.dataset.idx))">Edit</button></td>';
     row += '</tr>';
     return row;
