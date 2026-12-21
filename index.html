@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.40 -->
+<!-- Livingstone v5.41 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Livingstone Projects</title>
+<title>Livingstone</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -635,7 +635,7 @@ window.onerror=function(m,s,l,c,e){
       </svg>
       <div>
         <div class="wordmark">LIVINGSTONE</div>
-        <div class="sub">Projects</div>
+        
       </div>
     </div>
   </div>
@@ -674,8 +674,8 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.40</div>
-    Adam Hemming · Tom<br>© 2026 Livingstone Projects
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.41</div>
+    Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
 
@@ -2339,7 +2339,7 @@ async function loadFromSupabase() {
     const _overlay = document.createElement('div');
     _overlay.id = 'supabase-loading';
     _overlay.style.cssText = 'position:fixed;inset:0;background:#FAFAF8;z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-family:Inter,sans-serif;color:#0D0D0D;';
-    _overlay.innerHTML = '<div style="font-size:22px;font-weight:700;">Livingstone <span style="color:#B5DD3C;">Projects</span></div><div style="font-size:14px;color:#6b7e8e;">Loading your data...</div><div style="width:40px;height:40px;border:3px solid #e8e4db;border-top-color:#B5DD3C;border-radius:50%;animation:spin 0.8s linear infinite;"></div><style>@keyframes spin{to{transform:rotate(360deg)}}</style>';
+    _overlay.innerHTML = '<div style="font-size:22px;font-weight:700;">Livingstone</div><div style="font-size:14px;color:#6b7e8e;">Loading your data...</div><div style="width:40px;height:40px;border:3px solid #e8e4db;border-top-color:#B5DD3C;border-radius:50%;animation:spin 0.8s linear infinite;"></div><style>@keyframes spin{to{transform:rotate(360deg)}}</style>';
     document.body.appendChild(_overlay);
 
     // Load all data in parallel
@@ -3059,7 +3059,7 @@ const SEED = {
     {desc:'Develop preferred subcontractor network to 20+ trades',owner:'Both',priority:'High',status:'In Progress',notes:''},
     {desc:'Achieve £500k annual revenue by end of 2026',owner:'Both',priority:'High',status:'To Do',notes:''},
     {desc:'Build supplier relationships for preferred pricing',owner:'T',priority:'High',status:'To Do',notes:''},
-    {desc:'Develop Livingstone Projects website',owner:'A',priority:'Medium',status:'To Do',notes:''},
+    {desc:'Develop Livingstone website',owner:'A',priority:'Medium',status:'To Do',notes:''},
     {desc:'Establish company social media presence',owner:'A',priority:'Medium',status:'To Do',notes:''},
     {desc:'Get first confirmed referral job',owner:'Both',priority:'High',status:'To Do',notes:''},
     {desc:'Build case study portfolio from completed jobs',owner:'Both',priority:'Medium',status:'To Do',notes:''},
@@ -4625,7 +4625,7 @@ function aqSimilarQuotes(text, ref) {
   }).filter(x => x.rooms.length).sort((a, b) => b.hit - a.hit).slice(0, 4);
   return scored.map(({ q, rooms }) => `### Past quote ${q.number} — total £${Math.round(q.total || 0)}\n` + rooms.map(r => `ROOM: ${r.name}${r.measurements ? ' (' + r.measurements + ')' : ''}\n` + (r.lines || []).map(l => `- ${l.desc} | ${l.supplier || ''} | ${l.type || ''} | qty ${l.qty} | £${l.rate}`).join('\n')).join('\n')).join('\n\n').slice(0, 24000);
 }
-const AQ_SYSTEM = `You draft building quotes for Livingstone Projects, a renovation contractor in Stone, Staffordshire (independent schools and homes). Prices are ex VAT, UK.
+const AQ_SYSTEM = `You draft building quotes for Livingstone, a renovation contractor in Stone, Staffordshire (independent schools and homes). Prices are ex VAT, UK.
 You get: Adam's notes (typed or dictated — may be rambling), maybe photos, his price list, and some of his past quotes.
 Rules:
 - Lay it out like the past quotes: rooms/areas as sections, one line per task or material, in a sensible order (strip-out first, making good last).
@@ -4744,7 +4744,7 @@ function acQuoteText() {
   const lm = document.getElementById('qb-labour-margin')?.value, mm = document.getElementById('qb-mat-margin')?.value;
   return `Labour margin ${lm}% · materials margin ${mm}% · quote total shown: ${document.getElementById('qb-total')?.textContent || ''}\n` + rooms.map((r, ri) => `ROOM ${ri + 1}: ${r.name}${r.measurements ? ' (' + r.measurements + ')' : ''}${r.description ? '\n  scope: ' + r.description : ''}\n` + (r.lines || []).map(l => `  - ${l.desc} | ${l.supplier || ''} | ${l.type || ''} | qty ${l.qty} | £${l.rate}${qbHasOverride(l) ? ' | margin ' + l.marginOverride + '%' : ''}${l.aiCheck ? ' | FLAGGED: ' + (l.aiWhy || '') : ''} | total inc margin £${(l.withMargin || 0).toFixed(2)}`).join('\n')).join('\n');
 }
-const AC_SYSTEM = `You help Adam at Livingstone Projects (renovation contractor, Stone, Staffordshire) with the quote open on his screen. Prices ex VAT, UK. Rates in the quote are COST; the tool adds the margins shown.
+const AC_SYSTEM = `You help Adam at Livingstone (renovation contractor, Stone, Staffordshire) with the quote open on his screen. Prices ex VAT, UK. Rates in the quote are COST; the tool adds the margins shown.
 Answer questions plainly and briefly. If he asks for a change (or a change is clearly the answer), make it.
 To change the quote, after your short reply add the WHOLE revised quote in this block (every room and every line, including the unchanged ones exactly as they were):
 [QUOTE]
@@ -5973,7 +5973,7 @@ function exportWishlist() {
   const active = items.filter(w => w.status !== 'implemented');
   if (!active.length) { alert('No active wishlist items to export.'); return; }
 
-  let text = '# Livingstone Projects — Feature Requests & Fixes\n';
+  let text = '# Livingstone — Feature Requests & Fixes\n';
   text += '# Exported: ' + new Date().toLocaleDateString('en-GB', {day:'numeric',month:'long',year:'numeric'}) + '\n';
   text += '# Current version: ' + (document.querySelector('html')?.children[0]?.textContent?.match(/v[\d.]+/)?.[0] || 'unknown') + '\n\n';
 
@@ -7289,7 +7289,7 @@ function shareDailyPlan(method) {
   });
 
   text += '─────────────────\n';
-  text += 'Livingstone Projects';
+  text += 'Livingstone';
 
   if (method === 'whatsapp') {
     const url = 'https://wa.me/?text=' + encodeURIComponent(text);
@@ -9031,7 +9031,7 @@ async function sendCouncilAssistantMessage() {
     ? 'CURRENT COUNCIL PIPELINE (' + db.councilPipeline.length + '):\n' + db.councilPipeline.map(p => asstLeadContext(p, 'council')).join('\n')
     : 'COUNCIL PIPELINE: (empty)';
 
-  const systemPrompt = 'Today is ' + asstToday() + '. You are talking with Adam and Tom; each of their messages starts with [Name]. You are a growth assistant for Livingstone Projects, a Staffordshire renovation contractor (Adam Hemming: commercial/brand; Tom Dickson: operations). Based in Stone, Staffordshire. This conversation is about the COUNCIL EMPTY HOMES route — approaching local authority empty homes / housing teams to win renovation work bringing empty properties back into use.\n\nCONTEXT:\n- Target: empty homes officers, private sector housing teams, housing strategy officers at councils within ~40 miles of Stone\n- Local councils: Stafford Borough, Stoke-on-Trent City, Newcastle-under-Lyme, Staffordshire Moorlands, East Staffordshire, Cannock Chase, South Staffordshire, Lichfield, Tamworth, Cheshire East, Shropshire\n- Relevant angles: empty homes grants/loans to owners (council-administered), council-owned stock refurbs, compulsory purchase renovations, VAT advantages (5% reduced rate on homes empty 2+ years, 0% possible on 10+ years), approved contractor lists and frameworks, procurement thresholds (work under ~£25k often needs only 3 quotes)\n- Livingstone strengths: full-refurb capability, professional H&S/insurance documentation, quality domestic finish, local, responsive\n\n' + cpContext + '\n\nYou can:\n1. ANSWER QUESTIONS — research councils, empty homes strategies, grant schemes, procurement routes\n2. ADD councils: [COUNCIL_ADD]\n[{"council":"Name","team":"Empty Homes","contact":"","role":"","area":"","stage":"Research","notes":""}]\n[/COUNCIL_ADD]\n3. UPDATE existing councils (match by council name, only included fields change, notes append): [COUNCIL_UPDATE]\n[{"council":"Name","contact":"...","nextAction":"...","notes":"..."}]\n[/COUNCIL_UPDATE]\n4. LOG ACTIVITY when they tell you something was done (a call, email, meeting, visit): include "log" (one line, past tense) and optional "logDate" (YYYY-MM-DD, default today) and "who" (default the person speaking) in a COUNCIL_UPDATE. Usually also set a sensible nextAction. Use the activity history above to answer "where are we with X".\n\nOnly use publicly available contact info. Do not invent names or emails. Be specific and practical; Adam is a senior marketer.';
+  const systemPrompt = 'Today is ' + asstToday() + '. You are talking with Adam and Tom; each of their messages starts with [Name]. You are a growth assistant for Livingstone, a Staffordshire renovation contractor (Adam Hemming: commercial/brand; Tom Dickson: operations). Based in Stone, Staffordshire. This conversation is about the COUNCIL EMPTY HOMES route — approaching local authority empty homes / housing teams to win renovation work bringing empty properties back into use.\n\nCONTEXT:\n- Target: empty homes officers, private sector housing teams, housing strategy officers at councils within ~40 miles of Stone\n- Local councils: Stafford Borough, Stoke-on-Trent City, Newcastle-under-Lyme, Staffordshire Moorlands, East Staffordshire, Cannock Chase, South Staffordshire, Lichfield, Tamworth, Cheshire East, Shropshire\n- Relevant angles: empty homes grants/loans to owners (council-administered), council-owned stock refurbs, compulsory purchase renovations, VAT advantages (5% reduced rate on homes empty 2+ years, 0% possible on 10+ years), approved contractor lists and frameworks, procurement thresholds (work under ~£25k often needs only 3 quotes)\n- Livingstone strengths: full-refurb capability, professional H&S/insurance documentation, quality domestic finish, local, responsive\n\n' + cpContext + '\n\nYou can:\n1. ANSWER QUESTIONS — research councils, empty homes strategies, grant schemes, procurement routes\n2. ADD councils: [COUNCIL_ADD]\n[{"council":"Name","team":"Empty Homes","contact":"","role":"","area":"","stage":"Research","notes":""}]\n[/COUNCIL_ADD]\n3. UPDATE existing councils (match by council name, only included fields change, notes append): [COUNCIL_UPDATE]\n[{"council":"Name","contact":"...","nextAction":"...","notes":"..."}]\n[/COUNCIL_UPDATE]\n4. LOG ACTIVITY when they tell you something was done (a call, email, meeting, visit): include "log" (one line, past tense) and optional "logDate" (YYYY-MM-DD, default today) and "who" (default the person speaking) in a COUNCIL_UPDATE. Usually also set a sensible nextAction. Use the activity history above to answer "where are we with X".\n\nOnly use publicly available contact info. Do not invent names or emails. Be specific and practical; Adam is a senior marketer.';
 
   messagesEl.innerHTML += '<div id="cassistant-thinking" style="margin-bottom:8px;"><div style="display:inline-block;padding:8px 12px;background:var(--limestone);border-radius:12px 12px 12px 0;font-size:13px;color:var(--text-muted);">Thinking...</div></div>';
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -9155,7 +9155,7 @@ async function sendAssistantMessage() {
 
   const systemPrompt = `Today is ${asstToday()}. You are talking with Adam and Tom; each of their messages starts with [Name].
 
-You are a growth assistant for Livingstone Projects. You have deep context on the business and should respond as a knowledgeable strategic advisor, not a generic AI.
+You are a growth assistant for Livingstone. You have deep context on the business and should respond as a knowledgeable strategic advisor, not a generic AI.
 
 ABOUT LIVINGSTONE
 - Staffordshire-based renovation contractor, run by Adam Hemming (fractional CMO/brand, commercial) and Tom Dickson (operations, on-site)
@@ -9908,7 +9908,7 @@ async function processScheduleInput() {
   const week3 = new Date(ws.getTime()+14*86400000).toISOString().split('T')[0];
   const week4 = new Date(ws.getTime()+21*86400000).toISOString().split('T')[0];
 
-  const prompt = 'You are a schedule assistant for Livingstone Projects. Current week starts ' + weekLabel + ' (Monday).\n\nACTIVE JOBS:\n' + (jobContext||'(none)') + '\n\nCURRENT SCHEDULE:\n' + existingContext + '\n\nKnown people: Tom, Adam, Lee, Dean, Chris, Ron, Geoff, Matt. Use first names only.\nPlaud transcripts: Speaker 1 = Adam, Speaker 2 = Tom.\n\nThe user said:\n"' + input.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n') + '"\n\nDecide what they want:\n\n1. QUESTION: answer in plain text. Start with [CHAT]\n2. ADD entries: start with [SCHEDULE] then JSON array, end with [/SCHEDULE]. Each: {"weekStart":"YYYY-MM-DD","category":"own|sub|delivery|admin","person":"name","task":"description","jobRef":"LP-XXX or empty","days":["mon","tue","wed","thu","fri"],"notes":"detail"}\n3. DELETE entries: when user says clear/remove/delete, start with [DELETE] then JSON array, end with [/DELETE]. Each: {"person":"name or * for all","task":"keyword or * for all","weekStart":"YYYY-MM-DD or * for all weeks"}. Examples: clear everything=[{"person":"*","task":"*","weekStart":"*"}]. Remove Tom from Monday=[{"person":"Tom","task":"*","weekStart":"' + wsStr + '","removeDay":"mon"}]. Delete the tiles delivery=[{"person":"*","task":"tiles","weekStart":"*"}]\n4. Combine any of [CHAT], [SCHEDULE], [DELETE] as needed.\n\nWeek Mondays: Current=' + wsStr + ', Next=' + nextMonday + ', W3=' + week3 + ', W4=' + week4 + '\nONLY include NEW entries in [SCHEDULE]. Do not repeat unchanged ones.';
+  const prompt = 'You are a schedule assistant for Livingstone. Current week starts ' + weekLabel + ' (Monday).\n\nACTIVE JOBS:\n' + (jobContext||'(none)') + '\n\nCURRENT SCHEDULE:\n' + existingContext + '\n\nKnown people: Tom, Adam, Lee, Dean, Chris, Ron, Geoff, Matt. Use first names only.\nPlaud transcripts: Speaker 1 = Adam, Speaker 2 = Tom.\n\nThe user said:\n"' + input.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n') + '"\n\nDecide what they want:\n\n1. QUESTION: answer in plain text. Start with [CHAT]\n2. ADD entries: start with [SCHEDULE] then JSON array, end with [/SCHEDULE]. Each: {"weekStart":"YYYY-MM-DD","category":"own|sub|delivery|admin","person":"name","task":"description","jobRef":"LP-XXX or empty","days":["mon","tue","wed","thu","fri"],"notes":"detail"}\n3. DELETE entries: when user says clear/remove/delete, start with [DELETE] then JSON array, end with [/DELETE]. Each: {"person":"name or * for all","task":"keyword or * for all","weekStart":"YYYY-MM-DD or * for all weeks"}. Examples: clear everything=[{"person":"*","task":"*","weekStart":"*"}]. Remove Tom from Monday=[{"person":"Tom","task":"*","weekStart":"' + wsStr + '","removeDay":"mon"}]. Delete the tiles delivery=[{"person":"*","task":"tiles","weekStart":"*"}]\n4. Combine any of [CHAT], [SCHEDULE], [DELETE] as needed.\n\nWeek Mondays: Current=' + wsStr + ', Next=' + nextMonday + ', W3=' + week3 + ', W4=' + week4 + '\nONLY include NEW entries in [SCHEDULE]. Do not repeat unchanged ones.';
 
   try {
     let messageContent;
@@ -10146,7 +10146,7 @@ function shareSchedule(method) {
     });
     text += '\n';
   }
-  text += '─────────────────────\nLivingstone Projects';
+  text += '─────────────────────\nLivingstone';
 
   if (method === 'whatsapp') {
     window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
@@ -10302,8 +10302,8 @@ function generateWeeklyReport(method) {
   } else if (method === 'email_xlsx') {
     loadSheetJS().then(() => {
       generateWeeklyReportXLSX(weekLabel, startDate, endDate, allJobs, newJobRefs, weekCosts, totalWeekCost, labourTotal, materialsTotal, otherTotal, labourByPerson, costsByJob, labLabel);
-      const subject = 'Livingstone Projects — Weekly Report ' + weekLabel;
-    const body = 'Hi,\n\nPlease find attached the weekly report for Livingstone Projects.\n\n'
+      const subject = 'Livingstone — Weekly Report ' + weekLabel;
+    const body = 'Hi,\n\nPlease find attached the weekly report for Livingstone.\n\n'
       + 'Period: ' + weekLabel + '\n'
       + 'Total spend: £' + Math.round(totalWeekCost).toLocaleString() + '\n'
       + 'Labour: £' + Math.round(labourTotal).toLocaleString() + '\n'
@@ -10319,7 +10319,7 @@ function generateWeeklyReport(method) {
   } else {
     const text = generateWeeklyReportText(weekLabel, allJobs, newJobRefs, weekCosts, totalWeekCost, labourTotal, materialsTotal, otherTotal, labourByPerson, costsByJob, labLabel);
     if (method === 'email') {
-      window.location.href = 'mailto:?subject=' + encodeURIComponent('Livingstone Projects — Weekly Report ' + weekLabel) + '&body=' + encodeURIComponent(text);
+      window.location.href = 'mailto:?subject=' + encodeURIComponent('Livingstone — Weekly Report ' + weekLabel) + '&body=' + encodeURIComponent(text);
     } else {
       navigator.clipboard.writeText(text).then(() => alert('Report copied to clipboard!'));
     }
@@ -10380,7 +10380,7 @@ function generateWeeklyReportText(weekLabel, allJobs, newJobRefs, weekCosts, tot
     text += '   ' + (c.date||'') + ' | ' + c.type + ' | ' + (c.description||c.supplier||'') + ' | ' + fmtM(c.amount||0) + ' | ' + jobs + '\n';
   });
   text += '\n═══════════════════════════════════════\n';
-  text += '  Livingstone Projects Ltd\n';
+  text += '  Livingstone (Livingstone Projects Ltd)\n';
   text += '  Company No: 14811385 | VAT: 516471886\n';
 
   return text;
@@ -10636,7 +10636,7 @@ function generateWeeklyReportPDF(weekLabel, startDate, endDate, allJobs, newJobR
   }).join('');
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
-<title>Weekly Report — ${weekLabel} — Livingstone Projects</title>
+<title>Weekly Report — ${weekLabel} — Livingstone</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family: Arial, sans-serif; color: #0D0D0D; font-size:12px; }
@@ -10656,7 +10656,7 @@ thead th { padding:6px 10px; text-align:left; font-size:10px; text-transform:upp
 </style></head><body>
 <div class="page">
   <div class="header">
-    <div><div class="brand">Livingstone <span>Projects</span></div><div style="font-size:10px;color:#6b7e8e;margin-top:3px;">WEEKLY BOOKKEEPER REPORT</div></div>
+    <div><div class="brand">LIVINGSTONE</div><div style="font-size:10px;color:#6b7e8e;margin-top:3px;">WEEKLY BOOKKEEPER REPORT</div></div>
     <div style="text-align:right;font-size:12px;color:#6b7e8e;">${weekLabel}<br>Generated: ${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</div>
   </div>
 
@@ -10693,7 +10693,7 @@ thead th { padding:6px 10px; text-align:left; font-size:10px; text-transform:upp
   </table>
 
   <div class="footer">
-    <strong>Livingstone Projects Ltd</strong> · Company No: 14811385 · VAT: 516471886<br>
+    <strong>Livingstone is a trading name of Livingstone Projects Ltd</strong> · Company No: 14811385 · VAT: 516471886<br>
     3 The Yard, Hooksgreen, Oulton Heath, Stone, ST15 8SR
   </div>
 </div></body></html>`;
@@ -11236,7 +11236,7 @@ function exportInvoiceFromData(inv) {
   }
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
-<title>Invoice ${inv.number} — Livingstone Projects</title>
+<title>Invoice ${inv.number} — Livingstone</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #0D0D0D; }
@@ -11302,7 +11302,7 @@ body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif !imp
     <strong>Payment Terms:</strong> ${inv.terms||'Net 14 days'}
   </div>
   <div class="footer">
-    <strong>Livingstone Projects Ltd</strong><br>
+    <strong>Livingstone is a trading name of Livingstone Projects Ltd</strong><br>
     Company Number: 14811385 · VAT Number: 516471886<br>
     3 The Yard, Hooksgreen, Oulton Heath, Stone, ST15 8SR
   </div>
@@ -11492,7 +11492,7 @@ function openCPPWizard() {
     </div>
 
     <h3 style="font-size:14px;color:var(--copper);margin:16px 0 8px;border-bottom:1px solid var(--border);padding-bottom:4px;">2. Duty Holders</h3>
-    <div class="form-group"><label>Principal Contractor</label><input type="text" id="cpp-pc" value="${cpp.pc || 'Livingstone Projects'}" style="width:100%;" oninput="autoSaveCPP('${ref}')"></div>
+    <div class="form-group"><label>Principal Contractor</label><input type="text" id="cpp-pc" value="${cpp.pc || 'Livingstone'}" style="width:100%;" oninput="autoSaveCPP('${ref}')"></div>
     <div class="form-group"><label>Site Manager / Supervisor</label><input type="text" id="cpp-manager" value="${cpp.manager || 'Adam Hemming'}" style="width:100%;" oninput="autoSaveCPP('${ref}')"></div>
     <div class="form-group"><label>Designer (if appointed)</label><input type="text" id="cpp-designer" value="${cpp.designer || ''}" style="width:100%;" oninput="autoSaveCPP('${ref}')"></div>
     <div class="form-group"><label>Subcontractors on this job</label><textarea id="cpp-subs" rows="2" style="width:100%;" oninput="autoSaveCPP('${ref}')">${cpp.subs || subs.join(', ')}</textarea></div>
@@ -11649,7 +11649,7 @@ th { background:#F4F1EB; font-weight:600; }
 </style></head><body>
 <div class="page">
   <div class="header">
-    <div class="brand">Livingstone <span>Projects</span></div>
+    <div class="brand">LIVINGSTONE</div>
     <h1>Construction Phase Plan</h1>
     <div style="font-size:12px;color:#6b7e8e;">Document ref: CPP-${ref} | Created: ${new Date(cpp.created).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</div>
   </div>
@@ -11701,7 +11701,7 @@ th { background:#F4F1EB; font-weight:600; }
   </table>
 
   <div class="footer">
-    <strong>Livingstone Projects</strong> · This CPP should be reviewed regularly and updated as works progress.
+    <strong>Livingstone</strong> · This CPP should be reviewed regularly and updated as works progress.
   </div>
 </div></body></html>`;
 
@@ -12356,7 +12356,7 @@ function exportProjectPlanPDF() {
   const html = `<!DOCTYPE html>
 <html><head>
 <meta charset="UTF-8">
-<title>Project Plan — ${job.ref} — Livingstone Projects</title>
+<title>Project Plan — ${job.ref} — Livingstone</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -12431,7 +12431,7 @@ body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif !imp
   </div>` : ''}
 
   <div class="footer">
-    <strong>Livingstone Projects Ltd</strong> · ${today}
+    <strong>Livingstone is a trading name of Livingstone Projects Ltd</strong> · ${today}
   </div>
 </div>
 </body></html>`;
@@ -14694,7 +14694,7 @@ function generateJobReport(jobRef) {
   const vatStatusLabel = isPreVat ? 'Pre-VAT Quote (fixed price, VAT-inclusive)' : 'VAT Registered Quote (+20% to client)';
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
-<title>Job Report — ${reportTitle} — Livingstone Projects</title>
+<title>Job Report — ${reportTitle} — Livingstone</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #0D0D0D; background: white; }
@@ -14776,7 +14776,7 @@ body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif !imp
     Total cost entries: <strong>${entries.length}</strong>
   </div>
 
-  <div class="footer"><strong>Livingstone Projects Ltd</strong> · Confidential</div>
+  <div class="footer"><strong>Livingstone</strong> · Confidential</div>
 </div></body></html>`;
 
   const win = window.open('', '_blank');
@@ -15030,7 +15030,7 @@ async function exportQuotePDF() {
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Quote ${jobRef} – Livingstone Projects</title>
+<title>Quote ${jobRef} – Livingstone</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #0D0D0D; background: white; }
@@ -15114,12 +15114,12 @@ body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif !imp
     <p><strong>1. Quotation Validity:</strong> This quotation is valid for ${validDays} days from the date above. After this period, prices may be subject to change.</p>
     <p><strong>2. Payment Terms:</strong> ${quoteGates.length ? 'As set out in the Payment Schedule above. ' : ''}${document.getElementById('qb-payment')?.value || '25% at 4 stages'}. Further stage payments will be agreed prior to the start of works. Final payment is due upon completion.</p>
     <p><strong>3. Variations:</strong> Any variations or additional works requested by the client that are outside the agreed scope will be charged accordingly and confirmed in writing before proceeding.</p>
-    <p><strong>4. Materials:</strong> All materials supplied by Livingstone Projects remain the property of Livingstone Projects until payment is received in full.</p>
+    <p><strong>4. Materials:</strong> All materials supplied by Livingstone remain the property of Livingstone until payment is received in full.</p>
     <p><strong>5. Access &amp; Facilities:</strong> The client agrees to provide reasonable access to the property and basic welfare facilities (water, electricity) for the duration of the works.</p>
-    <p><strong>6. Liability:</strong> Livingstone Projects carries full public liability insurance. We are not liable for any pre-existing defects or structural issues uncovered during the works unless separately quoted for.</p>
+    <p><strong>6. Liability:</strong> Livingstone carries full public liability insurance. We are not liable for any pre-existing defects or structural issues uncovered during the works unless separately quoted for.</p>
     <p><strong>7. Waste Disposal:</strong> General site waste disposal is included unless otherwise stated. Specialist waste (e.g. asbestos) will be charged separately.</p>
     <p><strong>8. Guarantee:</strong> All workmanship is guaranteed for 12 months from the date of completion. Manufacturer warranties apply to all materials and fixtures supplied.</p>
-    <p style="margin-top:12px;color:#0D0D0D;"><strong>Livingstone Projects Ltd</strong> · Registered in England &amp; Wales</p>
+    <p style="margin-top:12px;color:#0D0D0D;"><strong>Livingstone is a trading name of Livingstone Projects Ltd</strong> · Registered in England &amp; Wales</p>
   </div>
 </div>
 </div>
@@ -17080,7 +17080,7 @@ async function tdSave(r) {
   } catch(e) { alert(_td.missing ? 'Run the v4.85 SQL in Supabase to set up Tenders.' : 'Couldn\'t save that tender — check your connection.'); }
 }
 
-const TD_PROMPT = `You extract UK public-sector tender notices for Livingstone Projects, a Staffordshire renovation contractor (based in Stone, ST15) that does refurbishment of independent schools and homes, and is exploring council empty-homes refurbishment. Typical job size £5k–£250k. Trades: joinery, painting, flooring, plumbing, electrics, fire-prevention installs, full refurbs. Not yet Constructionline/CHAS accredited.
+const TD_PROMPT = `You extract UK public-sector tender notices for Livingstone, a Staffordshire renovation contractor (based in Stone, ST15) that does refurbishment of independent schools and homes, and is exploring council empty-homes refurbishment. Typical job size £5k–£250k. Trades: joinery, painting, flooring, plumbing, electrics, fire-prevention installs, full refurbs. Not yet Constructionline/CHAS accredited.
 
 Return ONLY this block, with valid JSON inside (use null when the notice doesn't say; never invent):
 [TENDER]
@@ -17332,7 +17332,7 @@ async function tsScore() {
   const before = _ts.msg, kind = _ts.msgKind;
   tsMsg(before + ' · rating fit…', kind);
   const list = todo.map((r, i) => i + '. ' + r.title + ' | ' + (r.buyer || '') + ' | ' + (r.location || '') + ' | ' + (r.value_text || 'value not stated') + ' | closes ' + (r.deadline || '?') + ' | CPV ' + (r.cpv || '') + ' | ' + String(r.description || '').slice(0, 400)).join('\n');
-  const system = 'You assess UK public tenders for Livingstone Projects, a small renovation contractor in Stone, Staffordshire (ST15). They refurbish independent schools and homes and are exploring council empty-homes refurbishment. Sweet spot £10k–£250k; can stretch to ~£500k. Trades: joinery, painting, flooring, plumbing, electrics, fire-prevention installs, full refurbs. Not new-build, groundworks, civils or highways. Not yet Constructionline/CHAS accredited. Prefer within ~50 miles of Stone.\nReturn ONLY:\n[FIT]\n[{"i":0,"fit":"Good|Maybe|Poor","reason":"one short sentence"}]\n[/FIT]';
+  const system = 'You assess UK public tenders for Livingstone, a small renovation contractor in Stone, Staffordshire (ST15). They refurbish independent schools and homes and are exploring council empty-homes refurbishment. Sweet spot £10k–£250k; can stretch to ~£500k. Trades: joinery, painting, flooring, plumbing, electrics, fire-prevention installs, full refurbs. Not new-build, groundworks, civils or highways. Not yet Constructionline/CHAS accredited. Prefer within ~50 miles of Stone.\nReturn ONLY:\n[FIT]\n[{"i":0,"fit":"Good|Maybe|Poor","reason":"one short sentence"}]\n[/FIT]';
   try {
     const r = await fetch(CLAUDE_PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 2500, system, messages: [{ role: 'user', content: list }] }) });
     const data = await r.json();
