@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.46 -->
+<!-- Livingstone v5.47 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -605,7 +605,9 @@
   }
   .job-row-tip strong { color: #B5DD3C; }
 
-  </style>
+    #page-actions .act-in:hover{border-color:var(--border)!important;}
+  #page-actions .act-in:focus{border-color:var(--copper,#B5DD3C)!important;background:#fff!important;outline:none;}
+</style>
 </head>
 <body>
 <div id="app-wrapper" style="opacity:0;">
@@ -664,7 +666,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.46</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.47</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -6015,53 +6017,48 @@ function renderActions() {
   ['actions-q1-body', 'actions-lt-body'].forEach(id => { const tb = document.getElementById(id); if (tb && !tb.innerHTML.trim()) tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">Nothing open' + (n ? ' · tick "Show completed" to see finished ones' : '') + '.</td></tr>'; });
 }
 
+// v5.47: edit actions right in the list (changes save as you go)
+const ACT_IN = 'border:1px solid transparent;background:transparent;border-radius:5px;padding:4px 6px;font:inherit;font-size:13px;width:100%;';
+function actEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function actRow(type, a, i) {
+  const dot = a.status==='Completed'?'dot-done':a.status==='In Progress'?'dot-inprog':a.status==='Blocked'?'dot-blocked':'dot-todo';
+  const sel = (field, opts, cur) => `<select class="act-in" style="${ACT_IN}width:auto;" onchange="setActionField('${type}',${i},'${field}',this.value)">${opts.map(([v, l]) => `<option value="${v}" ${v === (cur || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const area = (field, val, ph, extra) => `<textarea class="act-in act-grow" rows="1" placeholder="${ph}" style="${ACT_IN}resize:none;overflow:hidden;line-height:1.4;${extra || ''}" oninput="actGrow(this)" onchange="setActionField('${type}',${i},'${field}',this.value)">${actEsc(val)}</textarea>`;
+  const overdue = type === 'q1' && a.due && a.status !== 'Completed' && a.due < new Date().toISOString().slice(0, 10);
+  return `<tr>
+    <td style="min-width:260px;"><div style="display:flex;gap:6px;align-items:flex-start;"><span class="action-dot ${dot}" style="margin-top:9px;flex-shrink:0;"></span>${area('desc', a.desc, 'What needs doing')}</div></td>
+    <td>${sel('owner', [['A', 'Adam'], ['T', 'Tom'], ['Both', 'Both'], ['', 'To agree']], a.owner)}</td>
+    <td style="white-space:nowrap;">${type === 'q1'
+      ? `<input type="date" class="act-in" value="${a.due || ''}" title="Leave blank for ongoing actions" style="${ACT_IN}width:auto;${overdue ? 'color:var(--danger);font-weight:600;' : ''}" onchange="setActionField('q1',${i},'due',this.value)">${a.due ? '' : '<div style="font-size:10px;color:var(--text-muted);padding-left:6px;">ongoing</div>'}`
+      : sel('priority', [['High', 'High'], ['Medium', 'Medium'], ['Low', 'Low']], a.priority || 'Medium')}</td>
+    <td>${sel('status', ['To Do', 'In Progress', 'Completed', 'Blocked'].map(x => [x, x]), a.status || 'To Do')}</td>
+    <td style="min-width:200px;">${area('notes', a.notes, 'Notes', 'color:var(--text-muted);font-size:12px;')}</td>
+    <td><button class="btn btn-sm btn-danger" onclick="deleteAction('${type}',${i})" title="Delete">✕</button></td>
+  </tr>`;
+}
+function actGrow(t) { if (!t || !t.offsetParent) return; t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+function actGrowAll() { requestAnimationFrame(() => document.querySelectorAll('#page-actions textarea.act-grow').forEach(actGrow)); }
+function setActionField(type, i, field, val) {
+  const a = (type === 'q1' ? db.actionsQ1 : db.actionsLT)[i]; if (!a) return;
+  if (field === 'status') { updateActionStatus(type, i, val); return; }
+  a[field] = val;
+  const col = { desc: 'description', owner: 'owner', due: 'due', priority: 'priority', notes: 'notes' }[field];
+  if (a.id && col) supa.patch('actions', a.id, { [col]: field === 'due' ? (val || null) : val }).catch(e => console.warn('Action update failed:', e));
+  saveData();
+  if (field === 'due') renderActions();
+}
 function renderActionsQ1() {
   const tbody = document.getElementById('actions-q1-body');
   const _showDone = !!document.getElementById('actions-show-done')?.checked;   // v5.45: completed actions are archived out of view
-  tbody.innerHTML = db.actionsQ1.map((a,i) => {
-    if (a.status === 'Completed' && !_showDone) return '';
-    const dot = a.status==='Completed'?'dot-done':a.status==='In Progress'?'dot-inprog':a.status==='Blocked'?'dot-blocked':'dot-todo';
-    return `<tr>
-      <td style="cursor:pointer;" onclick="editAction('q1',${i})" title="Click to edit"><span class="action-dot ${dot}"></span>${a.desc}</td>
-      <td><span class="chip chip-${a.owner==='A'?'a':a.owner==='T'?'t':''}">${a.owner==='A'?'Adam':a.owner==='T'?'Tom':(a.owner||'—')}</span></td>
-      <td style="white-space:nowrap;">${a.due ? new Date(a.due).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'}) : '—'}</td>
-      <td>
-        <select style="width:auto;padding:4px 8px;font-size:12px;" onchange="updateActionStatus('q1',${i},this.value)">
-          ${['To Do','In Progress','Completed','Blocked'].map(s=>`<option ${s===a.status?'selected':''}>${s}</option>`).join('')}
-        </select>
-      </td>
-      <td style="color:var(--text-muted);font-size:12px;">${a.notes||''}</td>
-      <td>
-        <button class="btn btn-sm btn-secondary" onclick="editAction('q1',${i})">Edit</button>
-        <button class="btn btn-sm btn-danger" onclick="deleteAction('q1',${i})">✕</button>
-      </td>
-    </tr>`;
-  }).join('');
+  tbody.innerHTML = db.actionsQ1.map((a, i) => (a.status === 'Completed' && !_showDone) ? '' : actRow('q1', a, i)).join('');
+  actGrowAll();
 }
 
 function renderActionsLT() {
   const tbody = document.getElementById('actions-lt-body');
-  const _showDone = !!document.getElementById('actions-show-done')?.checked;   // v5.45: completed actions are archived out of view
-  tbody.innerHTML = db.actionsLT.map((a,i) => {
-    if (a.status === 'Completed' && !_showDone) return '';
-    const dot = a.status==='Completed'?'dot-done':a.status==='In Progress'?'dot-inprog':a.status==='Blocked'?'dot-blocked':'dot-todo';
-    const pBadge = a.priority==='High'?'badge-hold':a.priority==='Medium'?'badge-preparing':'badge-enquiry';
-    return `<tr>
-      <td style="cursor:pointer;" onclick="editAction('lt',${i})" title="Click to edit"><span class="action-dot ${dot}"></span>${a.desc}</td>
-      <td><span class="chip chip-${a.owner==='A'?'a':a.owner==='T'?'t':''}">${a.owner==='A'?'Adam':a.owner==='T'?'Tom':(a.owner||'—')}</span></td>
-      <td><span class="badge ${pBadge}">${a.priority}</span></td>
-      <td>
-        <select style="width:auto;padding:4px 8px;font-size:12px;" onchange="updateActionStatus('lt',${i},this.value)">
-          ${['To Do','In Progress','Completed','Blocked'].map(s=>`<option ${s===a.status?'selected':''}>${s}</option>`).join('')}
-        </select>
-      </td>
-      <td style="color:var(--text-muted);font-size:12px;">${a.notes||''}</td>
-      <td>
-        <button class="btn btn-sm btn-secondary" onclick="editAction('lt',${i})">Edit</button>
-        <button class="btn btn-sm btn-danger" onclick="deleteAction('lt',${i})">✕</button>
-      </td>
-    </tr>`;
-  }).join('');
+  const _showDone = !!document.getElementById('actions-show-done')?.checked;
+  tbody.innerHTML = db.actionsLT.map((a, i) => (a.status === 'Completed' && !_showDone) ? '' : actRow('lt', a, i)).join('');
+  actGrowAll();
 }
 
 function updateActionStatus(type, i, val) {
@@ -6146,6 +6143,7 @@ function deleteAction(type, i) {
 }
 
 function switchActionTab(tab, el) {
+  setTimeout(() => { if (typeof actGrowAll === 'function') actGrowAll(); }, 0);
   document.querySelectorAll('#page-actions .tab').forEach(t=>t.classList.remove('active'));
   el.classList.add('active');
   document.getElementById('actions-q1').classList.toggle('active', tab==='q1');
