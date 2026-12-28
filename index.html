@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.44 -->
+<!-- Livingstone v5.45 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -664,7 +664,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.44</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.45</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -1278,10 +1278,10 @@ window.onerror=function(m,s,l,c,e){
   <div id="page-actions" class="page content">
     <div style="display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:20px;">
       <div class="tabs" style="margin:0;border:none;">
-        <div class="tab active" onclick="switchActionTab('q1',this)">Q1 2026</div>
+        <div class="tab active" onclick="switchActionTab('q1',this)">Actions</div>
         <div class="tab" onclick="switchActionTab('longterm',this)">Strategic Goals</div>
       </div>
-      <button class="btn btn-primary" onclick="addActionModal()">+ Add Action</button>
+      <div style="display:flex;gap:14px;align-items:center;"><label style="display:flex;gap:6px;align-items:center;font-size:13px;font-weight:400;margin:0;cursor:pointer;"><input type="checkbox" id="actions-show-done" onchange="renderActions()" style="width:auto;margin:0;"> Show completed <span id="actions-done-count"></span></label><button class="btn btn-primary" onclick="addActionModal()">+ Add Action</button></div>
     </div>
     <div id="actions-q1" class="tab-content active">
       <div class="card">
@@ -6010,11 +6010,16 @@ function addOtherCostModal() {
 function renderActions() {
   renderActionsQ1();
   renderActionsLT();
+  const n = (db.actionsQ1 || []).concat(db.actionsLT || []).filter(a => a.status === 'Completed').length;
+  const c = document.getElementById('actions-done-count'); if (c) c.textContent = '(' + n + ')';
+  ['actions-q1-body', 'actions-lt-body'].forEach(id => { const tb = document.getElementById(id); if (tb && !tb.innerHTML.trim()) tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">Nothing open' + (n ? ' · tick "Show completed" to see finished ones' : '') + '.</td></tr>'; });
 }
 
 function renderActionsQ1() {
   const tbody = document.getElementById('actions-q1-body');
+  const _showDone = !!document.getElementById('actions-show-done')?.checked;   // v5.45: completed actions are archived out of view
   tbody.innerHTML = db.actionsQ1.map((a,i) => {
+    if (a.status === 'Completed' && !_showDone) return '';
     const dot = a.status==='Completed'?'dot-done':a.status==='In Progress'?'dot-inprog':a.status==='Blocked'?'dot-blocked':'dot-todo';
     return `<tr>
       <td><span class="action-dot ${dot}"></span>${a.desc}</td>
@@ -6035,7 +6040,9 @@ function renderActionsQ1() {
 
 function renderActionsLT() {
   const tbody = document.getElementById('actions-lt-body');
+  const _showDone = !!document.getElementById('actions-show-done')?.checked;   // v5.45: completed actions are archived out of view
   tbody.innerHTML = db.actionsLT.map((a,i) => {
+    if (a.status === 'Completed' && !_showDone) return '';
     const dot = a.status==='Completed'?'dot-done':a.status==='In Progress'?'dot-inprog':a.status==='Blocked'?'dot-blocked':'dot-todo';
     const pBadge = a.priority==='High'?'badge-hold':a.priority==='Medium'?'badge-preparing':'badge-enquiry';
     return `<tr>
@@ -6062,6 +6069,7 @@ function updateActionStatus(type, i, val) {
     if(list[i].id) supa.patch('actions', list[i].id, { status: val }).catch(e => console.warn('Action status sync failed:', e));
   }
   saveData();
+  if (document.getElementById('page-actions')?.classList.contains('active')) setTimeout(renderActions, 500);
 }
 
 function addActionModal() {
