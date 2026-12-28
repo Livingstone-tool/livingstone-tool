@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.47 -->
+<!-- Livingstone v5.48 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -666,7 +666,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.47</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.48</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -1299,7 +1299,7 @@ window.onerror=function(m,s,l,c,e){
       <div class="card">
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Action</th><th>Owner</th><th>Priority</th><th>Status</th><th>Notes</th><th></th></tr></thead>
+            <thead><tr><th>Goal</th><th>Owner</th><th>Priority</th><th>Status</th><th>Measure and notes</th><th></th></tr></thead>
             <tbody id="actions-lt-body"></tbody>
           </table>
         </div>
@@ -6020,13 +6020,13 @@ function renderActions() {
 // v5.47: edit actions right in the list (changes save as you go)
 const ACT_IN = 'border:1px solid transparent;background:transparent;border-radius:5px;padding:4px 6px;font:inherit;font-size:13px;width:100%;';
 function actEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-function actRow(type, a, i) {
+function actRow(type, a, i, num) {
   const dot = a.status==='Completed'?'dot-done':a.status==='In Progress'?'dot-inprog':a.status==='Blocked'?'dot-blocked':'dot-todo';
   const sel = (field, opts, cur) => `<select class="act-in" style="${ACT_IN}width:auto;" onchange="setActionField('${type}',${i},'${field}',this.value)">${opts.map(([v, l]) => `<option value="${v}" ${v === (cur || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const area = (field, val, ph, extra) => `<textarea class="act-in act-grow" rows="1" placeholder="${ph}" style="${ACT_IN}resize:none;overflow:hidden;line-height:1.4;${extra || ''}" oninput="actGrow(this)" onchange="setActionField('${type}',${i},'${field}',this.value)">${actEsc(val)}</textarea>`;
   const overdue = type === 'q1' && a.due && a.status !== 'Completed' && a.due < new Date().toISOString().slice(0, 10);
   return `<tr>
-    <td style="min-width:260px;"><div style="display:flex;gap:6px;align-items:flex-start;"><span class="action-dot ${dot}" style="margin-top:9px;flex-shrink:0;"></span>${area('desc', a.desc, 'What needs doing')}</div></td>
+    <td style="min-width:260px;"><div style="display:flex;gap:6px;align-items:flex-start;">${num ? `<span style="flex-shrink:0;min-width:22px;height:22px;border-radius:50%;background:${a.status === 'Completed' ? 'var(--border)' : '#0D0D0D'};color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;margin-top:3px;">${num}</span>` : `<span class="action-dot ${dot}" style="margin-top:9px;flex-shrink:0;"></span>`}${area('desc', a.desc, 'What needs doing')}</div></td>
     <td>${sel('owner', [['A', 'Adam'], ['T', 'Tom'], ['Both', 'Both'], ['', 'To agree']], a.owner)}</td>
     <td style="white-space:nowrap;">${type === 'q1'
       ? `<input type="date" class="act-in" value="${a.due || ''}" title="Leave blank for ongoing actions" style="${ACT_IN}width:auto;${overdue ? 'color:var(--danger);font-weight:600;' : ''}" onchange="setActionField('q1',${i},'due',this.value)">${a.due ? '' : '<div style="font-size:10px;color:var(--text-muted);padding-left:6px;">ongoing</div>'}`
@@ -6057,7 +6057,8 @@ function renderActionsQ1() {
 function renderActionsLT() {
   const tbody = document.getElementById('actions-lt-body');
   const _showDone = !!document.getElementById('actions-show-done')?.checked;
-  tbody.innerHTML = db.actionsLT.map((a, i) => (a.status === 'Completed' && !_showDone) ? '' : actRow('lt', a, i)).join('');
+  let _n = 0;   // v5.48: strategic goals are numbered
+  tbody.innerHTML = db.actionsLT.map((a, i) => (a.status === 'Completed' && !_showDone) ? '' : actRow('lt', a, i, ++_n)).join('');
   actGrowAll();
 }
 
