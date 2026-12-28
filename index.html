@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.48 -->
+<!-- Livingstone v5.49 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -666,7 +666,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.48</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.49</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -2047,9 +2047,8 @@ window.onerror=function(m,s,l,c,e){
       <div class="form-group"><label>Action Description</label><textarea id="action-desc" rows="2"></textarea></div>
       <div class="form-group">
         <label>Owner</label>
-        <select id="action-owner">
-          <option value="A">Adam</option><option value="T">Tom</option><option value="Both">Both</option><option value="">To agree</option>
-        </select>
+        <input id="action-owner-name" list="act-who-list" placeholder="Adam, Tom, Both, Jeanette, or any name (blank = to agree)" onfocus="this.select()">
+        <input type="hidden" id="action-owner">
       </div>
       <div class="form-group">
         <label>Type</label>
@@ -6027,7 +6026,7 @@ function actRow(type, a, i, num) {
   const overdue = type === 'q1' && a.due && a.status !== 'Completed' && a.due < new Date().toISOString().slice(0, 10);
   return `<tr>
     <td style="min-width:260px;"><div style="display:flex;gap:6px;align-items:flex-start;">${num ? `<span style="flex-shrink:0;min-width:22px;height:22px;border-radius:50%;background:${a.status === 'Completed' ? 'var(--border)' : '#0D0D0D'};color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;margin-top:3px;">${num}</span>` : `<span class="action-dot ${dot}" style="margin-top:9px;flex-shrink:0;"></span>`}${area('desc', a.desc, 'What needs doing')}</div></td>
-    <td>${sel('owner', [['A', 'Adam'], ['T', 'Tom'], ['Both', 'Both'], ['', 'To agree']], a.owner)}</td>
+    <td><input list="act-who-list" class="act-in" value="${actEsc(mtgOwnerName(a.owner) === '—' ? '' : mtgOwnerName(a.owner))}" placeholder="To agree" onfocus="this.select()" style="${ACT_IN}width:110px;" onchange="setActionField('${type}',${i},'owner',mtgOwnerCode(this.value))"></td>
     <td style="white-space:nowrap;">${type === 'q1'
       ? `<input type="date" class="act-in" value="${a.due || ''}" title="Leave blank for ongoing actions" style="${ACT_IN}width:auto;${overdue ? 'color:var(--danger);font-weight:600;' : ''}" onchange="setActionField('q1',${i},'due',this.value)">${a.due ? '' : '<div style="font-size:10px;color:var(--text-muted);padding-left:6px;">ongoing</div>'}`
       : sel('priority', [['High', 'High'], ['Medium', 'Medium'], ['Low', 'Low']], a.priority || 'Medium')}</td>
@@ -6036,6 +6035,12 @@ function actRow(type, a, i, num) {
     <td><button class="btn btn-sm btn-danger" onclick="deleteAction('${type}',${i})" title="Delete">✕</button></td>
   </tr>`;
 }
+// v5.49: anyone can own an action: Adam, Tom, Both, Jeanette, a sub, or any name you type
+function actPeople() {
+  const used = (db.actionsQ1 || []).concat(db.actionsLT || []).map(a => mtgOwnerName(a.owner)).filter(n => n && n !== '—');
+  return [...new Set(['Adam', 'Tom', 'Both', 'Jeanette'].concat(used, (db.subs || []).map(x => x.name).filter(Boolean)))];
+}
+function actPeopleList() { return '<datalist id="act-who-list">' + actPeople().map(n => '<option value="' + actEsc(n) + '">').join('') + '</datalist>'; }
 function actGrow(t) { if (!t || !t.offsetParent) return; t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
 function actGrowAll() { requestAnimationFrame(() => document.querySelectorAll('#page-actions textarea.act-grow').forEach(actGrow)); }
 function setActionField(type, i, field, val) {
@@ -6051,6 +6056,7 @@ function renderActionsQ1() {
   const tbody = document.getElementById('actions-q1-body');
   const _showDone = !!document.getElementById('actions-show-done')?.checked;   // v5.45: completed actions are archived out of view
   tbody.innerHTML = db.actionsQ1.map((a, i) => (a.status === 'Completed' && !_showDone) ? '' : actRow('q1', a, i)).join('');
+  { let dl = document.getElementById('act-who-holder'); if (!dl) { dl = document.createElement('div'); dl.id = 'act-who-holder'; document.body.appendChild(dl); } dl.innerHTML = actPeopleList(); }
   actGrowAll();
 }
 
@@ -6080,7 +6086,7 @@ function editAction(type, i) {
   document.getElementById('action-edit-type').value = type;
   document.getElementById('action-modal-title').textContent = 'Edit Action';
   document.getElementById('action-desc').value = a.desc || '';
-  document.getElementById('action-owner').value = a.owner || '';
+  document.getElementById('action-owner-name').value = mtgOwnerName(a.owner) === '—' ? '' : mtgOwnerName(a.owner);
   document.getElementById('action-type').value = type === 'q1' ? 'q1' : 'longterm';
   document.getElementById('action-due').value = a.due || '';
   document.getElementById('action-priority').value = a.priority || 'Medium';
@@ -6092,7 +6098,8 @@ function addActionModal() {
   document.getElementById('action-edit-idx').value=-1;
   { const t = document.getElementById('action-edit-type'); if (t) t.value = ''; const h = document.getElementById('action-modal-title'); if (h) h.textContent = 'Add Action'; const d = document.getElementById('action-due'); if (d) d.value = ''; }
   ['action-desc','action-notes'].forEach(id=>document.getElementById(id).value='');
-  document.getElementById('action-owner').value='A';
+  document.getElementById('action-owner-name').value = 'Adam';
+  { let dl = document.getElementById('act-who-holder'); if (!dl) { dl = document.createElement('div'); dl.id = 'act-who-holder'; document.body.appendChild(dl); } dl.innerHTML = actPeopleList(); }
   document.getElementById('action-type').value='q1';
   document.getElementById('action-priority').value='Medium';
   document.getElementById('action-status').value='To Do';
@@ -6104,7 +6111,7 @@ function saveAction() {
   const type = document.getElementById('action-type').value === 'q1' ? 'q1' : 'lt';   // v5.46: the form says "longterm"; the database uses "lt"
   const action = {
     desc: document.getElementById('action-desc').value,
-    owner: document.getElementById('action-owner').value,
+    owner: mtgOwnerCode(document.getElementById('action-owner-name').value),
     due: document.getElementById('action-due').value,
     priority: document.getElementById('action-priority').value,
     status: document.getElementById('action-status').value,
@@ -15597,7 +15604,7 @@ function renderMeetingNow() {
   const subSummary = soon => soon.filter(r => r.due && r.due < c.today).length + ' overdue · ' + soon.length + ' due by next Friday';
   const laterBtn = (key, n) => n ? '<div style="padding:10px 20px;"><button class="btn btn-sm btn-secondary" onclick="_mtg.' + key + '=!_mtg.' + key + ';renderMeetingNow();">' + (_mtg[key] ? 'Hide' : 'Show') + ' ' + n + ' due later</button></div>' : '';
 
-  const whoNames = ['Adam','Tom','Both'].concat((db.subs || []).map(x => x.name).filter(Boolean));
+  const whoNames = typeof actPeople === 'function' ? actPeople() : ['Adam','Tom','Both','Jeanette'].concat((db.subs || []).map(x => x.name).filter(Boolean));
   h += '<datalist id="mtg-who-list">' + [...new Set(whoNames)].map(n => '<option value="' + mtgEsc(n) + '">').join('') + '</datalist>';
   const whoCell = (val, onchange) => '<input list="mtg-who-list" value="' + mtgEsc(val) + '" placeholder="Who?" onchange="' + onchange + '" onfocus="this.select()" style="width:120px;padding:4px 8px;font-size:12px;">';
   const notesCell = (val, onchange) => '<textarea rows="1" class="mtg-notes" placeholder="Notes" onchange="' + onchange + '" oninput="mtgGrow(this)" style="width:100%;min-width:180px;min-height:32px;height:32px;padding:6px 8px;font-size:12px;line-height:1.4;resize:none;overflow:hidden;font-family:inherit;">' + mtgEsc(val) + '</textarea>';
