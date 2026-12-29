@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.50 -->
+<!-- Livingstone v5.51 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -666,7 +666,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.50</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.51</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -5354,7 +5354,7 @@ function addTaskModal(jobRef) {
   sel.innerHTML = db.jobs.map(j=>`<option value="${j.ref}">${j.ref} – ${j.name}</option>`).join('');
   document.getElementById('task-edit-idx').value=-1;
   document.getElementById('task-desc').value='';
-  document.getElementById('task-responsible').value='Adam Hemming';
+  document.getElementById('task-responsible').value='';
   document.getElementById('task-start').value='';
   document.getElementById('task-end').value='';
   document.getElementById('task-status').value='Not Started';
@@ -13755,7 +13755,8 @@ async function generatePlanFromQuote() {
           desc: l.desc.trim(),
           value: l.withMargin || l.subtotal || (l.qty||0)*(l.rate||0) || 0,
           type: l.type || 'Labour',
-          qty: l.qty || 0
+          qty: l.qty || 0,
+          supplier: (l.supplier || '').trim()
         });
       }
     });
@@ -13801,7 +13802,7 @@ async function generatePlanFromQuote() {
     newTasks.push({
       jobRef: ref,
       desc: line.room + ': ' + line.desc,
-      responsible: leadName,
+      responsible: line.type === 'Labour' && line.supplier ? line.supplier : '',   // v5.51: the sub on the quote line, not the job lead
       start: taskStartStr,
       end: fmtDate(taskEnd),
       status: 'Not Started'
