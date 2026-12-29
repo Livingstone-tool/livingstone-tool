@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.51 -->
+<!-- Livingstone v5.52 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -666,7 +666,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.51</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.52</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -13292,10 +13292,12 @@ function renderJobPlan() {
               <input type="checkbox" onchange="toggleAllTaskCheckboxes(this.checked)"> Select all
             </label>
           </div>
+          <datalist id="task-who-list">${taskWhoNames().map(n => '<option value="' + n.replace(/"/g,'&quot;') + '">').join('')}</datalist>
           <table style="font-size:12px;width:100%;border-collapse:collapse;">
             <thead><tr style="background:var(--limestone);">
               <th style="width:28px;"></th>
               <th style="min-width:120px;">Task</th>
+              <th style="width:130px;">Who</th>
               <th style="width:80px;">Start</th>
               <th style="width:80px;">End</th>
               <th style="width:70px;">Days</th>
@@ -13311,6 +13313,7 @@ function renderJobPlan() {
               return `<tr style="border-bottom:1px solid var(--border);background:${statusBg};" data-taskidx="${realIdx}">
                 <td style="text-align:center;"><input type="checkbox" class="task-check" data-idx="${realIdx}" onchange="updateBulkDeleteBtn()"></td>
                 <td><input type="text" value="${(t.desc||'').replace(/"/g,'&quot;')}" style="font-size:11px;padding:2px 4px;width:100%;border:1px solid var(--border);border-radius:4px;${t.status==='Completed'?'text-decoration:line-through;color:var(--text-muted);':''}" onchange="updateTaskDesc(${realIdx},this.value)"></td>
+                <td><input type="text" list="task-who-list" value="${(t.responsible||'').replace(/"/g,'&quot;')}" placeholder="Who?" onfocus="this.select()" style="font-size:11px;padding:2px 4px;width:100%;border:1px solid var(--border);border-radius:4px;" onchange="updateTaskWho(${realIdx},this.value)"></td>
                 <td><input type="date" value="${t.start||''}" style="font-size:11px;padding:2px 3px;width:100%;border:1px solid var(--border);border-radius:4px;" onchange="updateTaskDate(${realIdx},'start',this.value)"></td>
                 <td><input type="date" value="${t.end||''}" style="font-size:11px;padding:2px 3px;width:100%;border:1px solid var(--border);border-radius:4px;" onchange="updateTaskDate(${realIdx},'end',this.value)"></td>
                 <td style="text-align:center;">
@@ -13672,6 +13675,17 @@ function adjustTaskDays(idx, delta) {
   renderJobPlan();
 }
 
+// v5.52: who does each task (subbies, labourers, Adam, Tom, or any name)
+function taskWhoNames() {
+  return [...new Set(['Adam', 'Tom'].concat((db.subs || []).map(x => x.name), (db.labourers || []).map(x => x.name), (db.tasks || []).map(t => t.responsible)).filter(Boolean).map(x => String(x).trim()))];
+}
+function updateTaskWho(idx, value) {
+  const task = db.tasks[idx];
+  if (!task) return;
+  task.responsible = (value || '').trim();
+  saveData();
+  syncTaskToSupabase(task);
+}
 function updateTaskNotes(idx, value) {
   const task = db.tasks[idx];
   if (!task) return;
