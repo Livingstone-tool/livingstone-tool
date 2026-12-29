@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.52 -->
+<!-- Livingstone v5.53 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -666,7 +666,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.52</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.53</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -12808,8 +12808,8 @@ function renderGantt() {
           if(teo<0||tso>viewSpanDays) return '';
           const tL = (tso/viewSpanDays)*totalViewW;
           const tW = Math.max(4,((teo-tso)/viewSpanDays)*totalViewW);
-          const tC = t.status==='Completed'?'#adb5bd':t.status==='In Progress'?'#9b59b6':'#c8890a';
-          return `<div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="event.stopPropagation();ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="position:absolute;top:30px;height:7px;left:${tL.toFixed(1)}px;width:${tW.toFixed(1)}px;background:${tC};border-radius:2px;opacity:0.8;cursor:pointer;z-index:5;"></div>`;
+          const tC = ganttTaskColour(t, jobTasks);
+          return `<div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="event.stopPropagation();ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="position:absolute;top:30px;height:7px;left:${tL.toFixed(1)}px;width:${tW.toFixed(1)}px;background:${tC};border-radius:2px;opacity:${t.status === 'Completed' ? 0.35 : 0.9};cursor:pointer;z-index:5;"></div>`;
         }).join('')}
       </div>
     </div>`;
@@ -12817,7 +12817,7 @@ function renderGantt() {
     if (ganttIsOpen(j.ref) && jobTasks.length) {
       const TR_H = 30;
       jobTasks.slice().sort((a, b) => String(a.start || '9').localeCompare(String(b.start || '9'))).forEach(t => {
-        const tC = t.status==='Completed'?'#adb5bd':t.status==='In Progress'?'#9b59b6':'#c8890a';
+        const tC = ganttTaskColour(t, jobTasks), tDone = t.status === 'Completed';
         let bar = '<div style="position:absolute;top:50%;left:8px;transform:translateY(-50%);font-size:10px;color:var(--text-muted);font-style:italic;">no dates</div>';
         if (t.start && t.end) {
           const tS = new Date(t.start); tS.setHours(0,0,0,0);
@@ -12826,12 +12826,12 @@ function renderGantt() {
           if (eo <= 0 || so >= viewSpanDays) bar = `<div style="position:absolute;top:50%;left:8px;transform:translateY(-50%);font-size:10px;color:var(--text-muted);">${tS < ganttStart ? '◀ before view' : 'after view ▶'}</div>`;
           else {
             const l = (Math.max(0, so)/viewSpanDays)*totalViewW, w = Math.max(6, ((Math.min(viewSpanDays, eo) - Math.max(0, so))/viewSpanDays)*totalViewW);
-            bar = `<div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="position:absolute;top:7px;height:16px;left:${l.toFixed(1)}px;width:${w.toFixed(1)}px;background:${tC};border-radius:3px;cursor:pointer;z-index:4;overflow:hidden;"><span style="position:absolute;left:6px;top:1px;font-size:10px;color:#fff;white-space:nowrap;pointer-events:none;">${w > 70 ? ganttEsc(t.desc) : ''}</span></div>`;
+            bar = `<div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="position:absolute;top:7px;height:16px;left:${l.toFixed(1)}px;width:${w.toFixed(1)}px;background:${tC};opacity:${tDone ? 0.4 : 1};border-radius:3px;cursor:pointer;z-index:4;overflow:hidden;${t.status === 'In Progress' ? 'box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);' : ''}"><span style="position:absolute;left:6px;top:1px;font-size:10px;color:#fff;white-space:nowrap;pointer-events:none;">${tDone ? '✓ ' : ''}${w > 70 ? ganttEsc(t.desc) : ''}</span></div>`;
           }
         }
         rows += `<div style="display:flex;border-bottom:1px solid var(--border);height:${TR_H}px;border-left:3px solid ${j.lead==='A' ? 'var(--copper)' : '#3d57b5'};background:#fbfaf7;">
           <div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="width:${LABEL_W}px;min-width:${LABEL_W}px;padding:0 10px 0 26px;display:flex;flex-direction:column;justify-content:center;font-size:11px;border-right:1px solid var(--border);cursor:pointer;overflow:hidden;">
-            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.status === 'Completed' ? '✓ ' : ''}${ganttEsc(t.desc)}</span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${tC};margin-right:5px;vertical-align:middle;opacity:${tDone ? 0.4 : 1};"></span>${tDone ? '✓ ' : ''}${ganttEsc(t.desc)}</span>
             ${t.responsible ? `<span style="font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ganttEsc(t.responsible)}</span>` : ''}
           </div>
           <div style="flex:1;position:relative;height:${TR_H}px;">
@@ -12859,6 +12859,12 @@ function renderGantt() {
 
 // ── Click job → jump to project plan ──────────────────────────────────────
 // v5.50: expandable task rows on the Gantt
+const GANTT_TASK_COLOURS = ['#3d7dd8', '#e07b39', '#2e9e6b', '#8e5bd0', '#d14f7a', '#1aa3a3', '#b8912a', '#5c6b7a'];
+function ganttTaskColour(t, jobTasks) {   // v5.53: each task in a job gets its own colour; done tasks fade
+  const list = jobTasks.slice().sort((a, b) => String(a.start || '9').localeCompare(String(b.start || '9')) || String(a.desc).localeCompare(String(b.desc)));
+  const k = Math.max(0, list.indexOf(t));
+  return GANTT_TASK_COLOURS[k % GANTT_TASK_COLOURS.length];
+}
 function ganttEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function ganttOpenSet() { if (!window._ganttOpen) { try { window._ganttOpen = new Set(JSON.parse(localStorage.getItem('ganttOpen') || '[]')); } catch(e) { window._ganttOpen = new Set(); } } return window._ganttOpen; }
 function ganttIsOpen(ref) { return ganttOpenSet().has(ref); }
