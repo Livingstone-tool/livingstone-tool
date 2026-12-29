@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Livingstone v5.49 -->
+<!-- Livingstone v5.50 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -666,7 +666,7 @@ window.onerror=function(m,s,l,c,e){
   </div>
   <div class="sidebar-footer">
     <div style="margin-bottom:8px;cursor:pointer;color:rgba(255,255,255,0.5);font-size:12px;" onclick="openWishlist()" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">💡 Feature Wishlist</div>
-    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.49</div>
+    <div style="display:inline-block;background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-size:10px;padding:2px 8px;border-radius:10px;" id="app-version">v5.50</div>
     Adam Hemming · Tom<br>© 2026 Livingstone
   </div>
 </nav>
@@ -8584,7 +8584,7 @@ function hsHTML(r, compact) {
 function hsTipShow(el) {
   let t = document.getElementById('hs-tipbox');
   if (!t) { t = document.createElement('div'); t.id = 'hs-tipbox'; t.style.cssText = 'position:fixed;z-index:10000;max-width:300px;background:var(--slate-dark,#2b3440);color:#fff;font-size:12px;line-height:1.45;padding:10px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);pointer-events:none;display:none;'; document.body.appendChild(t); }
-  t.textContent = el.getAttribute('data-tip') || ''; t.style.display = 'block';
+  t.textContent = el.getAttribute('data-tip') || ''; t.style.whiteSpace = 'pre-line'; t.style.display = 'block';
   const r = el.getBoundingClientRect(), tw = Math.min(300, window.innerWidth - 16), th = t.offsetHeight;
   t.style.width = tw + 'px';
   const left = Math.max(8, Math.min(r.left, window.innerWidth - tw - 8));
@@ -12758,7 +12758,8 @@ function renderGantt() {
     const durDays = Math.round((jEnd - jStart) / 86400000);
 
     rows += `<div class="gantt-row" data-ref="${j.ref}" style="display:flex;border-bottom:1px solid var(--border);height:${ROW_H}px;border-left:3px solid ${j.lead==='A' ? 'var(--copper)' : '#3d57b5'};">
-      <div style="width:${LABEL_W}px;min-width:${LABEL_W}px;padding:0 10px;display:flex;align-items:center;gap:5px;font-size:12px;border-right:1px solid var(--border);background:white;cursor:pointer;" onclick="ganttClickJob('${j.ref}')">
+      <div style="width:${LABEL_W}px;min-width:${LABEL_W}px;padding:0 10px 0 4px;display:flex;align-items:center;gap:5px;font-size:12px;border-right:1px solid var(--border);background:white;cursor:pointer;" onclick="ganttClickJob('${j.ref}')">
+        <span onclick="event.stopPropagation();ganttToggleTasks('${j.ref}')" title="${jobTasks.length ? (ganttIsOpen(j.ref) ? 'Hide' : 'Show') + ' the ' + jobTasks.length + ' task' + (jobTasks.length === 1 ? '' : 's') : 'No tasks yet'}" style="flex-shrink:0;width:16px;text-align:center;font-size:10px;color:${jobTasks.length ? 'var(--text)' : 'transparent'};cursor:${jobTasks.length ? 'pointer' : 'default'};">${ganttIsOpen(j.ref) ? '▼' : '▶'}</span>
         <strong style="color:var(--copper);font-size:11px;flex-shrink:0;">${j.ref}</strong>
         <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:85px;">${j.name}</span>
         <span style="flex-shrink:0;font-size:10px;background:${j.lead==='A'?'rgba(181,221,60,0.15)':'rgba(44,62,80,0.1)'};padding:1px 5px;border-radius:10px;color:${j.lead==='A'?'var(--copper-dark)':'var(--slate)'}">${j.lead}</span>
@@ -12808,19 +12809,47 @@ function renderGantt() {
           const tL = (tso/viewSpanDays)*totalViewW;
           const tW = Math.max(4,((teo-tso)/viewSpanDays)*totalViewW);
           const tC = t.status==='Completed'?'#adb5bd':t.status==='In Progress'?'#9b59b6':'#c8890a';
-          return `<div style="position:absolute;top:30px;height:6px;left:${tL.toFixed(1)}px;width:${tW.toFixed(1)}px;background:${tC};border-radius:2px;opacity:0.7;pointer-events:none;" title="${t.desc}${t.responsible?' — '+t.responsible:''}"></div>`;
+          return `<div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="event.stopPropagation();ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="position:absolute;top:30px;height:7px;left:${tL.toFixed(1)}px;width:${tW.toFixed(1)}px;background:${tC};border-radius:2px;opacity:0.8;cursor:pointer;z-index:5;"></div>`;
         }).join('')}
       </div>
     </div>`;
+    // v5.50: task rows under the job, one per task, with details on hover
+    if (ganttIsOpen(j.ref) && jobTasks.length) {
+      const TR_H = 30;
+      jobTasks.slice().sort((a, b) => String(a.start || '9').localeCompare(String(b.start || '9'))).forEach(t => {
+        const tC = t.status==='Completed'?'#adb5bd':t.status==='In Progress'?'#9b59b6':'#c8890a';
+        let bar = '<div style="position:absolute;top:50%;left:8px;transform:translateY(-50%);font-size:10px;color:var(--text-muted);font-style:italic;">no dates</div>';
+        if (t.start && t.end) {
+          const tS = new Date(t.start); tS.setHours(0,0,0,0);
+          const tE = new Date(t.end); tE.setHours(0,0,0,0);
+          const so = (tS-ganttStart)/86400000, eo = (tE-ganttStart)/86400000 + 1;
+          if (eo <= 0 || so >= viewSpanDays) bar = `<div style="position:absolute;top:50%;left:8px;transform:translateY(-50%);font-size:10px;color:var(--text-muted);">${tS < ganttStart ? '◀ before view' : 'after view ▶'}</div>`;
+          else {
+            const l = (Math.max(0, so)/viewSpanDays)*totalViewW, w = Math.max(6, ((Math.min(viewSpanDays, eo) - Math.max(0, so))/viewSpanDays)*totalViewW);
+            bar = `<div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="position:absolute;top:7px;height:16px;left:${l.toFixed(1)}px;width:${w.toFixed(1)}px;background:${tC};border-radius:3px;cursor:pointer;z-index:4;overflow:hidden;"><span style="position:absolute;left:6px;top:1px;font-size:10px;color:#fff;white-space:nowrap;pointer-events:none;">${w > 70 ? ganttEsc(t.desc) : ''}</span></div>`;
+          }
+        }
+        rows += `<div style="display:flex;border-bottom:1px solid var(--border);height:${TR_H}px;border-left:3px solid ${j.lead==='A' ? 'var(--copper)' : '#3d57b5'};background:#fbfaf7;">
+          <div data-tip="${ganttTaskTip(t)}" onmouseenter="hsTipShow(this)" onmouseleave="hsTipHide()" onclick="ganttEditTask('${t.id || ''}','${encodeURIComponent(t.desc)}')" style="width:${LABEL_W}px;min-width:${LABEL_W}px;padding:0 10px 0 26px;display:flex;flex-direction:column;justify-content:center;font-size:11px;border-right:1px solid var(--border);cursor:pointer;overflow:hidden;">
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.status === 'Completed' ? '✓ ' : ''}${ganttEsc(t.desc)}</span>
+            ${t.responsible ? `<span style="font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ganttEsc(t.responsible)}</span>` : ''}
+          </div>
+          <div style="flex:1;position:relative;height:${TR_H}px;">
+            ${todayX >= 0 && todayX <= totalViewW ? `<div style="position:absolute;top:0;bottom:0;left:${todayX.toFixed(1)}px;width:2px;background:rgba(192,57,43,0.25);pointer-events:none;"></div>` : ''}
+            ${bar}
+          </div>
+        </div>`;
+      });
+    }
   });
 
   if (!rows) {
     rows = `<div style="padding:48px;text-align:center;color:var(--text-muted);font-size:13px;">No jobs on in this period. Use the arrows to move the dates, or adjust the filters.</div>`;
   }
-  const foot = (outside || undated.length) ? `<div style="padding:10px 12px;font-size:12px;color:var(--text-muted);display:flex;gap:14px;align-items:center;border-top:1px solid var(--border);">`
+  const foot = `<div style="padding:10px 12px;font-size:12px;color:var(--text-muted);display:flex;gap:14px;align-items:center;border-top:1px solid var(--border);"><a href="#" onclick="ganttToggleAll(true);return false;" style="color:var(--copper);">Show all tasks</a><a href="#" onclick="ganttToggleAll(false);return false;" style="color:var(--copper);">Hide all tasks</a>`
     + (outside ? `<span>${outside} job${outside === 1 ? '' : 's'} outside these dates hidden</span>` : '')
     + (undated.length ? `<a href="#" onclick="window._ganttShowUndated=!window._ganttShowUndated;renderGantt();return false;" style="color:var(--copper);">${window._ganttShowUndated ? 'Hide' : 'Show'} ${undated.length} job${undated.length === 1 ? '' : 's'} with no dates</a>` : '')
-    + `</div>` : '';
+    + `</div>`;
 
   container.innerHTML = `<div style="font-size:13px;min-width:${LABEL_W + totalViewW}px;">${headers}${rows}${foot}</div>`;
 
@@ -12829,6 +12858,33 @@ function renderGantt() {
 }
 
 // ── Click job → jump to project plan ──────────────────────────────────────
+// v5.50: expandable task rows on the Gantt
+function ganttEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function ganttOpenSet() { if (!window._ganttOpen) { try { window._ganttOpen = new Set(JSON.parse(localStorage.getItem('ganttOpen') || '[]')); } catch(e) { window._ganttOpen = new Set(); } } return window._ganttOpen; }
+function ganttIsOpen(ref) { return ganttOpenSet().has(ref); }
+function ganttToggleTasks(ref, force) {
+  const s = ganttOpenSet();
+  if (force === true || (force === undefined && !s.has(ref))) s.add(ref); else s.delete(ref);
+  try { localStorage.setItem('ganttOpen', JSON.stringify([...s])); } catch(e) {}
+  hsTipHide(); renderGantt();
+}
+function ganttToggleAll(open) {
+  const s = ganttOpenSet();
+  (db.jobs || []).forEach(j => { if (open) s.add(j.ref); else s.delete(j.ref); });
+  try { localStorage.setItem('ganttOpen', JSON.stringify([...s])); } catch(e) {}
+  renderGantt();
+}
+function ganttTaskTip(t) {
+  const d = x => x ? new Date(x).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '?';
+  const days = t.start && t.end ? Math.round((new Date(t.end) - new Date(t.start)) / 86400000) + 1 : null;
+  return ganttEsc([t.desc, t.responsible ? 'Who: ' + t.responsible : 'Who: not assigned', t.start || t.end ? d(t.start) + ' to ' + d(t.end) + (days ? ' (' + days + ' day' + (days === 1 ? '' : 's') + ')' : '') : 'No dates set', 'Status: ' + (t.status || 'Not Started'), t.notes ? 'Notes: ' + t.notes : ''].filter(Boolean).join('\n'));
+}
+function ganttEditTask(id, enc) {
+  hsTipHide();
+  const desc = decodeURIComponent(enc || '');
+  const i = db.tasks.findIndex(t => (id && String(t.id) === String(id)) || (!id && t.desc === desc));
+  if (i >= 0 && typeof editTask === 'function') editTask(i);
+}
 function ganttClickJob(ref) {
   if (_ganttDragging) return;
   // First navigate to planning page if not already there
